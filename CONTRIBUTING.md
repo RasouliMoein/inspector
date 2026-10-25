@@ -1,0 +1,96 @@
+# Contributing to Inspector Suite
+
+Inspector targets World of Warcraft **3.3.5a**, Interface **30300**. Keep changes
+compatible with that client's Lua environment and native UI APIs. The addon
+loads directly from source; no build or dependency installation is needed to
+run it in game.
+
+## Source layout
+
+| Path | Purpose |
+| --- | --- |
+| `Inspector.toc` | Addon metadata and file load order |
+| `Inspector_Constants.lua` | Version, defaults, slot metadata, and item-link parsing |
+| `Inspector_Core.lua` | Initialization, events, inspect orchestration, and slash commands |
+| `Inspector_Hook.lua` | Shared inspect-session ownership and Blizzard inspect integration |
+| `Inspector_GearScore.lua` | Adapter for separately installed GearScore providers |
+| `Inspector_Audit.lua` | Gear audits and raid achievement comparison |
+| `Inspector_PvP.lua` | PvP equipment and resilience detection |
+| `Inspector_Advertiser.lua` | Recruitment formatting, chat queue, presets, and timers |
+| `Inspector_Applicants.lua` | Whisper parsing and applicant state |
+| `UI/` | Shared widgets, window shell, and module interfaces |
+| `tests/` | Lua regression suites and a Python shared-library runner |
+
+`Inspector_Achievements.lua` and `Inspector_InspectSession.lua` are compatibility
+placeholders for sessions with cached file lists. Their implementations live in
+`Inspector_Audit.lua` and `Inspector_Hook.lua`, respectively. The current TOC
+does not load the placeholders.
+
+## Run the checks
+
+Run commands from the repository root. With a Lua interpreter available:
+
+```sh
+lua tests/startup_spec.lua
+lua tests/inspect_session_spec.lua
+lua tests/achievements_spec.lua
+lua tests/gems_spec.lua
+lua tests/ui_spec.lua
+```
+
+Alternatively, use Python 3.8 or newer with a Lua shared library. The library
+must match your Python process architecture. This runner checks the syntax of
+every TOC-listed Lua file and each test suite, then runs the suites in separate
+Lua states:
+
+```sh
+python tests/run_lua.py --library /absolute/path/to/lua-library
+```
+
+For example, on Windows:
+
+```powershell
+python tests/run_lua.py --library C:\tools\lua\lua51.dll
+```
+
+The tests simulate WoW APIs and widgets. They cover startup in TOC order,
+shared inspect-buffer ownership, achievement comparisons, socket and gem
+handling, navigation, action availability, and layout constraints. They do not
+replace visual or server checks in the actual 3.3.5a client. Prefer Lua 5.1
+for client compatibility checks.
+
+## Report a bug
+
+Include the addon version, client build or fork, client language, relevant
+addons, steps to reproduce, and the expected and actual behavior. For item
+audits, include the affected item link and enchant or socket details. For UI
+issues, include a screenshot and your resolution/UI scale. Remove private chat
+and character details you do not want to share.
+
+## Prepare a change
+
+- Keep each commit focused and describe the resulting behavior in its subject.
+- Add or update regression coverage when changing behavior covered by the suites.
+- Preserve the TOC load order and check any new API against the 3.3.5a client.
+- Update the README when commands or player-facing behavior change.
+- Keep the version in `Inspector.toc` and `Inspector_Constants.lua` synchronized.
+- Run the relevant suites and `git diff --check` before submitting a change.
+
+## In-game release checklist
+
+- Test a clean install and an upgrade with existing `InspectorDB` settings.
+- Test inspection with and without a compatible GearScore provider.
+- Inspect while item metadata is loading; verify partial results stay labeled
+  and report/rejection actions wait until the audit is ready.
+- Test inspect ownership while moving the mouse over other players and while
+  another addon requests inspect data.
+- Test achievement completion, refresh, unavailable states, and an open Blizzard
+  achievement comparison.
+- Check recruitment channels, long messages, recurring broadcasts, and stopping
+  when the group is full.
+- Check applicant filters, listening controls, inspection, invitations, and
+  group permission handling.
+- Verify the Blizzard Inspect integration, small-screen layout, and window
+  position/settings persistence.
+- Package the addon inside a single `Inspector` directory and verify the ZIP
+  installs with `Inspector.toc` directly inside that folder.

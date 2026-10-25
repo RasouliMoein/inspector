@@ -1,0 +1,3 @@
+-- Compatibility placeholder for clients with a cached TOC file list.
+-- Raid achievement initialization now lives in Inspector_Audit.lua, which
+-- existing addon sessions already load. This file is not required by the TOC.

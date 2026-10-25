@@ -1,0 +1,41 @@
+# Local editor and agent configuration
+.vscode/
+.idea/
+.agents/
+.codex/
+.aws/
+AGENTS.md
+
+# Credentials and local environment files
+.env
+.env.*
+!.env.example
+
+# Python test-runner caches and environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS files and temporary editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+*.tmp
+*.bak
+*.log
+
+# Local archives, build outputs, and game data
+*.zip
+*.7z
+*.bundle
+/dist/
+/build/
+/WTF/
+/SavedVariables/
+/InspectorDB.lua
+/InspectorDB.lua.bak

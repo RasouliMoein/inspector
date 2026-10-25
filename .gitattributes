@@ -1,0 +1,16 @@
+# Keep source and documentation consistent across platforms.
+* text=auto
+*.lua text eol=lf
+*.toc text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Exclude development-only files from Git/GitHub source archives.
+/tests/ export-ignore
+/.github/ export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
