@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 --                       Inspector_UI_Shell.lua                              --
--- Main window, labelled navigation sidebar, title bar, and status footer. --
+-- Compact main window, horizontal navigation, title bar, and status footer. --
 -- minimap button. Modules self-register via Inspector_Shell_RegisterModule. --
 -- WoW 3.3.5a (Interface: 30300).                                           --
 -------------------------------------------------------------------------------
@@ -8,10 +8,9 @@
 local C  = Inspector_UI.C
 local UC = Inspector_UI.UC
 
-local SHELL_W  = Inspector_UI.SHELL_W or 920
-local SHELL_H  = Inspector_UI.SHELL_H or 580
-local TITLE_H  = Inspector_UI.TITLE_H or 26
-local NAV_W    = Inspector_UI.NAV_W or 44
+local SHELL_W  = Inspector_UI.SHELL_W or 530
+local SHELL_H  = Inspector_UI.SHELL_H or 620
+local TITLE_H  = Inspector_UI.TITLE_H or 36
 local PAD      = Inspector_UI.PADDING or 12
 local FOOTER_H = Inspector_UI.FOOTER_H or 28
 
@@ -32,7 +31,10 @@ end
 -- ACTIVATE MODULE
 -- ============================================================
 local function ActivateModule(key)
-    if activeKey == key then return end
+    if activeKey == key then
+        for _, def in ipairs(registeredModules) do if def.key == key and def.onShow then def.onShow() end end
+        return
+    end
 
     -- Deactivate current
     if activeKey then
@@ -45,12 +47,12 @@ local function ActivateModule(key)
     -- Update nav visuals
     for _, nb in ipairs(navButtons) do
         if nb.moduleKey == key then
-            nb.icon:SetVertexColor(UC(C.ACCENT))
+            nb:SetSelected(true)
             nb.accentBar:Show()
             nb.label:SetTextColor(UC(C.TEXT_PRIMARY))
             nb:SetBackdropColor(UC(C.BG_SELECTED))
         else
-            nb.icon:SetVertexColor(UC(C.TEXT_SEC))
+            nb:SetSelected(false)
             nb.accentBar:Hide()
             nb.label:SetTextColor(UC(C.TEXT_SEC))
             nb:SetBackdropColor(UC(C.BG_CARD))
@@ -101,14 +103,6 @@ end
 -- LEGACY CATEGORY / TAB COMPATIBILITY
 -- (Inspector_Core.lua calls these)
 -- ============================================================
-function Inspector_SetCategory(cat)
-    if     cat == "INSPECT"    then ActivateModule("inspector")
-    elseif cat == "ADVERTISER" then ActivateModule("advertiser")
-    elseif cat == "APPLICANTS" then ActivateModule("applicants")
-    elseif cat == "SETTINGS"   then ActivateModule("settings")
-    end
-end
-
 local legacyTabMap = {
     [1] = "inspector",
     [2] = "inspector",
@@ -116,16 +110,18 @@ local legacyTabMap = {
     [4] = "advertiser",
     [5] = "settings",
     [6] = "applicants",
+    [7] = "raid",
     ["inspector"]  = "inspector",
     ["advertiser"] = "advertiser",
     ["applicants"] = "applicants",
     ["settings"]   = "settings",
+    ["raid"]       = "raid",
 }
 function Inspector_SelectTab(tabId)
     ActivateModule(legacyTabMap[tabId] or "inspector")
     if SelectInspectorSubTab then
         if tabId == 1 then SelectInspectorSubTab(1)
-        elseif tabId == 2 then SelectInspectorSubTab(2)
+        elseif tabId == 2 then SelectInspectorSubTab(1)
         elseif tabId == 3 then SelectInspectorSubTab(3)
         end
     end
@@ -154,92 +150,25 @@ end
 -- Called inside Inspector_CreateFrame after frame is ready.
 -- ============================================================
 local function BuildNavRail(f)
-    local rail    = f.navRail
-    local iconSz  = 20
-    local btnH    = 44
-    local startY  = -42
-
-    local caption = Inspector_UI_MakeText(rail, nil, "OVERLAY", "GameFontNormalSmall")
-    caption:SetPoint("TOPLEFT", rail, "TOPLEFT", 16, -17)
-    caption:SetTextColor(UC(C.TEXT_MUTED))
-    caption:SetText("WORKSPACE")
-
+    local labels = { inspector = "Inspect", advertiser = "Recruit", applicants = "Applicants", raid = "Raid", settings = "Settings" }
+    local count = #registeredModules
+    local width = (SHELL_W - PAD * 2 - (count - 1) * 6) / count
     for idx, def in ipairs(registeredModules) do
-        local btnFrame = CreateFrame("Button", "InspectorNavBtn_"..def.key, rail)
-        btnFrame:SetSize(NAV_W - 16, btnH)
-        btnFrame:SetPoint("TOPLEFT", rail, "TOPLEFT", 8, startY - (idx - 1) * (btnH + 6))
-        Inspector_UI.ApplyBackdrop(btnFrame, C.BG_CARD, C.BG_CARD)
-        btnFrame.moduleKey = def.key
-
-        -- Icon
-        local icon = btnFrame:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(iconSz, iconSz)
-        icon:SetPoint("LEFT", btnFrame, "LEFT", 12, 0)
-        icon:SetTexture(def.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        icon:SetVertexColor(UC(C.TEXT_MUTED))
-        btnFrame.icon = icon
-
-        local label = Inspector_UI_MakeText(btnFrame, nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("LEFT", icon, "RIGHT", 9, 0)
-        label:SetWidth(NAV_W - 66)
-        label:SetJustifyH("LEFT")
-        label:SetWordWrap(false)
-        local shortLabels = { inspector = "Inspect", advertiser = "Recruitment", applicants = "Applicants", settings = "Settings" }
-        label:SetText(shortLabels[def.key] or def.label)
-        label:SetTextColor(UC(C.TEXT_SEC))
-        btnFrame.label = label
-
-        -- 2px left accent bar (shown when active)
-        local accentBar = rail:CreateTexture(nil, "OVERLAY")
-        accentBar:SetTexture(UC(C.ACCENT))
-        accentBar:SetSize(3, btnH - 14)
-        accentBar:SetPoint("LEFT", btnFrame, "LEFT", 0, 0)
-        accentBar:Hide()
-        btnFrame.accentBar = accentBar
-
-        -- Highlight texture
-        local hl = btnFrame:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetTexture(C.PURPLE.r, C.PURPLE.g, C.PURPLE.b, 0.10)
-
-        -- Notification count badge (e.g. for applicant queue)
-        local badge = Inspector_UI_MakeText(btnFrame, nil, "OVERLAY", "GameFontHighlightSmall")
-        badge:SetPoint("TOPRIGHT", btnFrame, "TOPRIGHT", -4, -3)
-        badge:SetTextColor(UC(C.ACCENT))
-        badge:Hide()
-        btnFrame.badge = badge
-
-        btnFrame:SetScript("OnEnter", function(self)
-            if self.moduleKey ~= activeKey then
-                self.icon:SetVertexColor(UC(C.PURPLE))
-                self.label:SetTextColor(UC(C.TEXT_PRIMARY))
-            end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:ClearLines()
-            GameTooltip:AddLine(def.label, UC(C.TEXT_PRIMARY))
-            GameTooltip:Show()
-        end)
-        btnFrame:SetScript("OnLeave", function(self)
-            if self.moduleKey ~= activeKey then
-                self.icon:SetVertexColor(UC(C.TEXT_SEC))
-                self.label:SetTextColor(UC(C.TEXT_SEC))
-            end
-            GameTooltip:Hide()
-        end)
-        btnFrame:SetScript("OnClick", function(self)
-            ActivateModule(self.moduleKey)
-        end)
-
-        table.insert(navButtons, btnFrame)
+        local key = def.key
+        local btn = Inspector_UI_MakeButton(f.navRail, { name = "InspectorNavBtn_" .. key,
+            text = labels[key] or def.label, x = PAD + (idx - 1) * (width + 6), y = -4,
+            w = width, h = 28, onClick = function() ActivateModule(key) end })
+        btn.moduleKey = key
+        btn.accentBar = btn:CreateTexture(nil, "OVERLAY")
+        btn.accentBar:SetTexture(UC(C.ACCENT))
+        btn.accentBar:SetSize(width - 2, 2)
+        btn.accentBar:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
+        btn.accentBar:Hide()
+        btn.badge = Inspector_UI_MakeText(btn, nil, "OVERLAY", "GameFontNormalSmall")
+        btn.badge:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -3, -2)
+        btn.badge:SetTextColor(UC(C.ACCENT)); btn.badge:Hide()
+        table.insert(navButtons, btn)
     end
-
-    local hint = Inspector_UI_MakeText(rail, nil, "OVERLAY", "GameFontNormalSmall")
-    hint:SetPoint("BOTTOMLEFT", rail, "BOTTOMLEFT", 16, 18)
-    hint:SetWidth(NAV_W - 28)
-    hint:SetJustifyH("LEFT")
-    hint:SetTextColor(UC(C.TEXT_MUTED))
-    hint:SetText("WOTLK 3.3.5a\n\n/ins to toggle")
 end
 
 -- ============================================================
@@ -314,17 +243,18 @@ function Inspector_CreateFrame()
     f.titleFS = titleFS
 
     local pageFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontHighlight")
-    pageFS:SetPoint("LEFT", titleBar, "LEFT", NAV_W + PAD + 10, 0)
+    pageFS:SetPoint("LEFT", titleBar, "LEFT", 175, 0)
     pageFS:SetTextColor(UC(C.TEXT_PRIMARY))
+    pageFS:SetWidth(210); pageFS:SetWordWrap(false)
     f.pageFS = pageFS
 
     local versionFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontNormalSmall")
-    versionFS:SetPoint("RIGHT", titleBar, "RIGHT", -76, 0)
+    versionFS:SetPoint("RIGHT", titleBar, "RIGHT", -68, 0)
     versionFS:SetTextColor(UC(C.PURPLE))
-    versionFS:SetText("SUITE / " .. (Inspector_Version or "1.1.1"))
+    versionFS:SetText(Inspector_Version or "")
 
     local footer = CreateFrame("Frame", nil, f)
-    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", NAV_W + 1, 0)
+    footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
     footer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     footer:SetHeight(FOOTER_H)
     Inspector_UI.ApplyBackdrop(footer, C.BG_CARD, C.BG_CARD)
@@ -336,6 +266,12 @@ function Inspector_CreateFrame()
     statusFS:SetTextColor(UC(C.TEXT_MUTED))
     statusFS:SetText("Ready. Select a player to start an inspection.")
     f.statusFS = statusFS
+    footer:EnableMouse(true)
+    footer:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()
+        GameTooltip:AddLine(statusFS:GetText(), C.TEXT_SEC.r, C.TEXT_SEC.g, C.TEXT_SEC.b, true); GameTooltip:Show()
+    end)
+    footer:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     titleBar:SetScript("OnMouseDown", function(self, btn)
         if btn == "LeftButton" and not InspectorDB.locked then f:StartMoving() end
@@ -347,9 +283,9 @@ function Inspector_CreateFrame()
     end)
 
     -- Close button
-    local closeBtn = Inspector_UI_MakeButton(f, { name = "InspectorCloseButton", text = "Close", w = 48, h = 28,
+    local closeBtn = Inspector_UI_MakeButton(f, { name = "InspectorCloseButton", text = "Close", w = 48, h = 24,
         tooltip = "Close Inspector (Escape)", onClick = function() f:Hide() end })
-    closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -10)
+    closeBtn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -6)
     closeBtn:SetFrameLevel(f:GetFrameLevel() + 30)
     closeBtn:SetHitRectInsets(0, 0, 0, 0)
     closeBtn:EnableMouse(true)
@@ -358,31 +294,14 @@ function Inspector_CreateFrame()
     f.closeBtn = closeBtn
     Inspector_UI_Skin(closeBtn, "closebutton")
 
-    -- --- Nav Rail ----------------------------------------------
+    -- Horizontal navigation keeps the full content width available.
     local navRail = CreateFrame("Frame", "InspectorNavRail", f)
-    navRail:SetPoint("TOPLEFT",    f, "TOPLEFT",    0, -TITLE_H)
-    navRail:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-    navRail:SetWidth(NAV_W)
-
-    local navBG = navRail:CreateTexture(nil, "BACKGROUND")
-    navBG:SetAllPoints()
-    navBG:SetTexture(UC(C.BG_CARD))
-
-    local navSep = navRail:CreateTexture(nil, "ARTWORK")
-    navSep:SetTexture(UC(C.BORDER_BASE))
-    navSep:SetWidth(1)
-    navSep:SetPoint("TOPRIGHT",    navRail, "TOPRIGHT",    0, 0)
-    navSep:SetPoint("BOTTOMRIGHT", navRail, "BOTTOMRIGHT", 0, 0)
-
+    navRail:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -TITLE_H)
+    navRail:SetSize(SHELL_W, 36)
     f.navRail = navRail
-
-    -- --- Content Area -----------------------------------------
-    local CONTENT_W = SHELL_W - NAV_W - 1 - PAD * 2
-    local CONTENT_H = SHELL_H - TITLE_H - FOOTER_H - PAD * 2
     local contentArea = CreateFrame("Frame", "InspectorContentArea", f)
-    contentArea:SetSize(CONTENT_W, CONTENT_H)
-    contentArea:SetPoint("TOPLEFT",     f, "TOPLEFT",     NAV_W + 1 + PAD, -TITLE_H - PAD)
-    contentArea:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, FOOTER_H + PAD)
+    contentArea:SetSize(Inspector_UI.CONTENT_W, Inspector_UI.CONTENT_H)
+    contentArea:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -TITLE_H - 36 - PAD)
     f.contentArea = contentArea
 
     InspectorFrame = f

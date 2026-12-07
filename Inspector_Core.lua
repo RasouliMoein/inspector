@@ -214,16 +214,25 @@ end
 -- INIT SAVED VARIABLES  (called on ADDON_LOADED)
 -- ============================================================
 function Inspector_InitSavedVars()
-    if not InspectorDB then InspectorDB = {} end
+    if type(InspectorDB) ~= "table" then InspectorDB = {} end
+    local function Finite(value) return type(value) == "number" and value == value and math.abs(value) < math.huge end
+    if type(InspectorDB.ad) == "table" and type(InspectorDB.ad.reserves) ~= "table" and InspectorDB.ad.reserveType then
+        local key = ({ ["B+O+P"] = "bop", BoE = "boe", Primo = "primo", Saronites = "primo", SFS = "sfs", Shards = "sfs" })[InspectorDB.ad.reserveType]
+        if key then InspectorDB.ad.reserves = { [key] = true } end
+    end
     local savedSchemaVersion = tonumber(InspectorDB.schemaVersion) or 0
+    if not Finite(savedSchemaVersion) then savedSchemaVersion = 0 end
+    local selectionMaps = { selectedSpecs = true, selectedClasses = true, roleCounts = true, reserves = true }
     local function MergeDefaults(src, dst)
         for k, v in pairs(src) do
             if type(v) == "table" then
                 if type(dst[k]) ~= "table" then
                     dst[k] = {}
+                    MergeDefaults(v, dst[k])
+                elseif not selectionMaps[k] then
+                    MergeDefaults(v, dst[k])
                 end
-                MergeDefaults(v, dst[k])
-            elseif dst[k] == nil then
+            elseif dst[k] == nil or type(dst[k]) ~= type(v) then
                 dst[k] = v
             end
         end
@@ -231,19 +240,34 @@ function Inspector_InitSavedVars()
     MergeDefaults(Inspector_DefaultDB, InspectorDB)
 
     -- Version 1 limits applicant capture to recent recruitment by default.
-    -- Existing values can still be changed from the Applicant Queue tab.
+    -- Existing values can still be changed from Settings > Recruitment.
     if savedSchemaVersion < 1 then
         InspectorDB.queue.onlyWhenAd = true
     end
     InspectorDB.schemaVersion = math.max(savedSchemaVersion, 1)
 
-    -- Normalize persisted values before using them in timers and frame points.
-    if type(InspectorDB.ad.interval) ~= "number" then
-        InspectorDB.ad.interval = Inspector_DefaultDB.ad.interval
+    -- SavedVariables may come from older builds or edited profiles.
+    local ad = InspectorDB.ad
+    ad.interval = Finite(ad.interval) and math.max(30, math.min(3600, math.floor(ad.interval))) or 60
+    if ad.maxSize ~= 5 and ad.maxSize ~= 10 and ad.maxSize ~= 25 and ad.maxSize ~= 40 then ad.maxSize = 25 end
+    for _, key in ipairs({ "tank", "heal", "mdps", "rdps" }) do
+        if ad.roleCounts[key] ~= nil then
+            local count = tonumber(ad.roleCounts[key])
+            ad.roleCounts[key] = Finite(count) and math.max(0, math.min(40, math.floor(count))) or 0
+        end
     end
-    InspectorDB.ad.interval = math.max(30, math.min(3600, math.floor(InspectorDB.ad.interval)))
-    if type(InspectorDB.x) ~= "number" then InspectorDB.x = nil end
-    if type(InspectorDB.y) ~= "number" then InspectorDB.y = nil end
+    for _, map in ipairs({ ad.selectedSpecs, ad.selectedClasses, ad.reserves }) do
+        for key, value in pairs(map) do map[key] = (value == true or value == 1) and true or nil end
+    end
+    for key in pairs(ad.selectedSpecs) do
+        local spec = Inspector_RecruitSpecs and Inspector_RecruitSpecs[key]
+        if spec and ad.selectedClasses[spec.class] then ad.selectedSpecs[key] = nil end
+    end
+    if ad.roleNote ~= nil and type(ad.roleNote) ~= "string" then ad.roleNote = nil end
+    if not Finite(InspectorDB.x) or not Finite(InspectorDB.y) then InspectorDB.x, InspectorDB.y = nil, nil end
+    if not Finite(InspectorDB.minimapAngle) then InspectorDB.minimapAngle = 215 end
+    InspectorDB.minimapAngle = InspectorDB.minimapAngle % 360
+
 end
 
 function Inspector_InjectInspectButton()
@@ -304,8 +328,6 @@ function Inspector_ParseGear(unitToken, previousData, refreshInventory)
         return
     end
 
-    if Inspector_PvPRetryQueue then wipe(Inspector_PvPRetryQueue) end
-
     -- 1. GearScore calculation
     local totalGS, avgIlvl, slotScores, itemCount, scoreAvailable =
         Inspector_CalculateScore(unitToken, not refreshInventory and previousData or nil)
@@ -347,11 +369,6 @@ function Inspector_ParseGear(unitToken, previousData, refreshInventory)
             previousData and previousData.playerClass,
             previousData and previousData.playerLevel)
 
-    -- 4. Persist globals for retry callbacks
-    InspectorCurrentPvPData    = pvpData
-    InspectorCurrentTotalResil = totalResil
-    InspectorCurrentPvPCount   = pvpCount
-    InspectorCurrentEquipCount = equippedCount
 
     -- 5. Collect player metadata
     local playerName        = previousData and previousData.playerName or UnitName(unitToken)
@@ -373,6 +390,7 @@ function Inspector_ParseGear(unitToken, previousData, refreshInventory)
         avgIlvl             = avgIlvl,
         itemCount           = itemCount,
         slotScores          = slotScores,
+        tierSets            = Inspector_CountTierPieces and Inspector_CountTierPieces(slotScores, playerClass),
         pvpData             = pvpData,
         totalResil          = totalResil,
         totalBaseResil      = totalBaseResil,
@@ -509,10 +527,6 @@ function Inspector_TryInspect(unitToken, forceRefresh, adoptBlizzardRequest)
                 InspectorActiveUnit = unitToken
                 cached.unitToken = unitToken
                 if Inspector_Achievements_Request then cached.achievements = Inspector_Achievements_Request(unitToken) end
-                InspectorCurrentPvPData = cached.pvpData
-                InspectorCurrentTotalResil = cached.totalResil or 0
-                InspectorCurrentPvPCount = cached.pvpCount or 0
-                InspectorCurrentEquipCount = cached.equippedCount or 0
                 Inspector_UpdateDisplay(cached)
                 Inspector_SetStatus("|cff888888[Cached]|r |cff70d09eDone.|r")
                 Inspector_EnableButton(true)
@@ -646,12 +660,8 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
 
     -- -- Raid roster / group updated -------------------------
     elseif event == "RAID_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
-        if InspectorFrame and InspectorFrame:IsShown() then
-            local data = Inspector_GetCurrentData and Inspector_GetCurrentData()
-            if data then
-                Inspector_UpdateDisplay(data)
-            end
-        end
+        if Inspector_Inspector_UpdateRaidGroups then Inspector_Inspector_UpdateRaidGroups() end
+        if Inspector_Advertiser_UpdateUI then Inspector_Advertiser_UpdateUI() end
 
     -- -- Item info received: retry pending items -------------
     elseif event == "GET_ITEM_INFO_RECEIVED" then
@@ -677,6 +687,7 @@ end)
 --   /ins details     -> open details & audit tab
 --   /ins achievements -> open raid achievements tab
 --   /ins target      -> inspect current target
+--   /ins raid        -> open the raid group manager
 --   /ins move <1-8>  -> move inspected player to raid group
 -- ============================================================
 local function HandleSlashCmd(msg)
@@ -702,6 +713,8 @@ local function HandleSlashCmd(msg)
     elseif msg == "queue" or msg == "applicants" or msg == "apps" or msg == "app" then
         InspectorFrame:Show()
         if Inspector_Shell_ActivateModule then Inspector_Shell_ActivateModule("applicants") end
+    elseif msg == "raid" or msg == "groups" or msg == "roster" then
+        Inspector_Shell_ActivateModule("raid")
     elseif msg == "broadcast" or msg == "ad now" then
         Inspector_BroadcastNow()
     elseif msg == "ad start" then
@@ -742,6 +755,7 @@ local function HandleSlashCmd(msg)
             chat:AddMessage("  |cffffffff/ins details|r - Open Gear & Gem Audit tab")
             chat:AddMessage("  |cffffffff/ins achievements|r - Open Raid Achievements tab")
             chat:AddMessage("  |cffffffff/ins ad|r - Open Raid Advertiser tab")
+            chat:AddMessage("  |cffffffff/ins raid|r - Open raid group manager")
             chat:AddMessage("  |cffffffff/ins config|r - Open Settings tab")
             chat:AddMessage("  |cffffffff/ins minimap|r - Toggle minimap button")
             chat:AddMessage("  |cffffffff/ins move <1-8>|r - Move player to raid group")

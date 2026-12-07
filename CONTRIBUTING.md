@@ -10,6 +10,7 @@ run it in game.
 | Path | Purpose |
 | --- | --- |
 | `Inspector.toc` | Addon metadata and file load order |
+| `Inspector_Tier.lua` | T9/T10 item membership and per-set equipped counts |
 | `Inspector_Constants.lua` | Version, defaults, slot metadata, and item-link parsing |
 | `Inspector_Core.lua` | Initialization, events, inspect orchestration, and slash commands |
 | `Inspector_Hook.lua` | Shared inspect-session ownership and Blizzard inspect integration |
@@ -17,14 +18,14 @@ run it in game.
 | `Inspector_Audit.lua` | Gear audits and raid achievement comparison |
 | `Inspector_PvP.lua` | PvP equipment and resilience detection |
 | `Inspector_Advertiser.lua` | Recruitment formatting, chat queue, presets, and timers |
+| `Inspector_Raid.lua` | Live raid roster, identity resolution, moves, swaps, and server confirmation |
 | `Inspector_Applicants.lua` | Whisper parsing and applicant state |
 | `UI/` | Shared widgets, window shell, and module interfaces |
 | `tests/` | Lua regression suites and a Python shared-library runner |
 
-`Inspector_Achievements.lua` and `Inspector_InspectSession.lua` are compatibility
-placeholders for sessions with cached file lists. Their implementations live in
-`Inspector_Audit.lua` and `Inspector_Hook.lua`, respectively. The current TOC
-does not load the placeholders.
+Achievement comparison lives in `Inspector_Audit.lua`; shared inspect-session
+coordination lives in `Inspector_Hook.lua`. Both initialize in TOC order before
+the core installs its callbacks.
 
 ## Run the checks
 
@@ -35,6 +36,10 @@ lua tests/startup_spec.lua
 lua tests/inspect_session_spec.lua
 lua tests/achievements_spec.lua
 lua tests/gems_spec.lua
+lua tests/pvp_spec.lua
+lua tests/tier_recruitment_spec.lua
+lua tests/raid_spec.lua
+lua tests/operations_spec.lua
 lua tests/ui_spec.lua
 ```
 
@@ -86,10 +91,16 @@ and character details you do not want to share.
   another addon requests inspect data.
 - Test achievement completion, refresh, unavailable states, and an open Blizzard
   achievement comparison.
+- Check independent gem/enchant tooltips, delayed gem icons, visible tier cards,
+  and separate normal ToC versus heroic ToGC filters and clear counts.
+- Check recruitment raid/size/difficulty choices, editable custom names, class
+  selection and spec refinement, templates, and both pages' persistent preview.
 - Check recruitment channels, long messages, recurring broadcasts, and stopping
   when the group is full.
 - Check applicant filters, listening controls, inspection, invitations, and
   group permission handling.
+- Test raid moves/swaps, full groups, combat, permission changes, roster reordering,
+  departures, and delayed server confirmation.
 - Verify the Blizzard Inspect integration, small-screen layout, and window
   position/settings persistence.
 - Package the addon inside a single `Inspector` directory and verify the ZIP

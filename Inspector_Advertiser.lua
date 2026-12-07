@@ -59,7 +59,7 @@ chatSendFrame:SetScript("OnUpdate", function(self, elapsed)
     if #chatSendQueue == 0 then self:Hide() end
 end)
 
-function Inspector_SafeSendChatMessage(msg, chatType, target)
+function Inspector_SafeSendChatMessage(msg, chatType, target, origin)
     if type(msg) ~= "string" or msg == "" then return false, "Empty message" end
 
     -- Remove UI markup before submitting, then normalize whitespace. Preserve
@@ -80,7 +80,7 @@ function Inspector_SafeSendChatMessage(msg, chatType, target)
 
     if #chatSendQueue == 0 then chatSendElapsed = CHAT_SEND_INTERVAL end
     for _, part in ipairs(parts) do
-        table.insert(chatSendQueue, { message = part, chatType = chatType, target = target })
+        table.insert(chatSendQueue, { message = part, chatType = chatType, target = target, origin = origin })
     end
     chatSendFrame:Show()
     return true, "Queued for submission"
@@ -149,6 +149,7 @@ Inspector_AdPresets = {
     },
     {
         name           = "VoA 25 Spec Run",
+        roleNote       = "Spec run: one per spec",
         raidName       = "VoA 25",
         maxSize        = 25,
         minGS          = "5.0k+",
@@ -201,12 +202,15 @@ function Inspector_ResolveChannel(channelQuery)
 
     -- Search through player's joined channels list
     local list = { GetChannelList() }
-    for i = 1, #list, 3 do
+    local i = 1
+    while i <= #list do
         local cId   = list[i]
         local cName = list[i + 1]
-        if cName and string.lower(cName) == string.lower(channelQuery) then
+        if type(cName) == "string" and string.lower(cName) == string.lower(channelQuery) then
             return cId, cName
         end
+        -- Original clients return pairs; some forks add a disabled flag.
+        i = i + (type(list[i + 2]) == "boolean" and 3 or 2)
     end
 
     return nil, nil
@@ -272,11 +276,141 @@ function Inspector_GetReserveText()
     return ""
 end
 
+Inspector_RecruitSpecs = {
+    bdk = { short = "BDK", abbr = "BDK", class = "DEATHKNIGHT" },
+    ppala = { short = "Prot Pala", abbr = "Prot Pala", class = "PALADIN" },
+    pwar = { short = "Prot War", abbr = "Prot War", class = "WARRIOR" },
+    bear = { short = "Bear", abbr = "Bear", class = "DRUID" },
+    hpala = { short = "Hpal", abbr = "Hpal", class = "PALADIN" },
+    rsham = { short = "Rsham", abbr = "Rsham", class = "SHAMAN" },
+    disco = { short = "Disc", abbr = "Disc", class = "PRIEST" },
+    rdudu = { short = "Rdruid", abbr = "Rdruid", class = "DRUID" },
+    holy = { short = "Hpriest", abbr = "Hpriest", class = "PRIEST" },
+    uhdk = { short = "Unholy", abbr = "Unholy", class = "DEATHKNIGHT" },
+    ret = { short = "Ret", abbr = "Ret", class = "PALADIN" },
+    fury = { short = "Fury", abbr = "Fury", class = "WARRIOR" },
+    combat = { short = "Combat", abbr = "Combat", class = "ROGUE" },
+    enha = { short = "Enh", abbr = "Enh", class = "SHAMAN" },
+    fdk = { short = "Frost DK", abbr = "Frost DK", class = "DEATHKNIGHT" },
+    assa = { short = "Assa", abbr = "Assa", class = "ROGUE" },
+    feral = { short = "Feral", abbr = "Feral", class = "DRUID" },
+    arms = { short = "Arms", abbr = "Arms", class = "WARRIOR" },
+    fmage = { short = "Fire", abbr = "Fire", class = "MAGE" },
+    boomy = { short = "Boomie", abbr = "Boomie", class = "DRUID" },
+    demo = { short = "Demo", abbr = "Demo", class = "WARLOCK" },
+    affli = { short = "Affli", abbr = "Affli", class = "WARLOCK" },
+    spriest = { short = "Spriest", abbr = "Spriest", class = "PRIEST" },
+    mm = { short = "MM", abbr = "MM", class = "HUNTER" },
+    ele = { short = "Ele", abbr = "Ele", class = "SHAMAN" },
+    destro = { short = "Destro", abbr = "Destro", class = "WARLOCK" },
+    arcane = { short = "Arcane", abbr = "Arcane", class = "MAGE" },
+    surv = { short = "Surv", abbr = "Surv", class = "HUNTER" },
+    frost = { short = "Frost Mage", abbr = "Frost Mage", class = "MAGE" },
+    bm = { short = "Beast Mastery", abbr = "BM", class = "HUNTER" },
+    subtlety = { short = "Subtlety", abbr = "Sub", class = "ROGUE" },
+    bdps = { short = "Blood DPS", abbr = "Blood DPS", class = "DEATHKNIGHT" },
+}
+
+Inspector_RecruitGroups = {
+    { key = "tank", specs = { "bdk", "ppala", "pwar", "bear" } },
+    { key = "heal", specs = { "hpala", "rsham", "disco", "rdudu", "holy" } },
+    { key = "mdps", specs = { "uhdk", "ret", "fury", "combat", "enha", "fdk", "assa", "feral", "arms", "subtlety", "bdps" } },
+    { key = "rdps", specs = { "fmage", "boomy", "demo", "affli", "spriest", "mm", "ele", "destro", "arcane", "surv", "frost", "bm" } },
+}
+
+
 -- ============================================================
 -- FORMAT ADVERTISER MESSAGE
--- Evaluates dynamic tags: {raid}, {gs}, {roles}, {count}, {cur},
--- {max}, {res}, {achiev}, {discord}
+-- Compose announcements from saved raid requirements and live group counts.
 -- ============================================================
+Inspector_RecruitClasses = {
+    { "DEATHKNIGHT", "Death Knight" }, { "DRUID", "Druid" }, { "HUNTER", "Hunter" },
+    { "MAGE", "Mage" }, { "PALADIN", "Paladin" }, { "PRIEST", "Priest" },
+    { "ROGUE", "Rogue" }, { "SHAMAN", "Shaman" }, { "WARLOCK", "Warlock" }, { "WARRIOR", "Warrior" },
+}
+Inspector_RecruitRaids = {
+    { key = "ICC", label = "Icecrown Citadel", name = "ICC", heroic = true },
+    { key = "RS", label = "Ruby Sanctum", name = "RS", heroic = true },
+    { key = "TOC", label = "ToC - normal", name = "ToC", mode = "NORMAL" },
+    { key = "TOGC", label = "ToGC - heroic", name = "ToGC", mode = "HEROIC" },
+    { key = "VOA", label = "Vault of Archavon", name = "VoA", mode = "NORMAL" },
+    { key = "ULDUAR", label = "Ulduar", name = "Ulduar", mode = "NORMAL" },
+    { key = "NAXX", label = "Naxxramas", name = "Naxxramas", mode = "NORMAL" },
+    { key = "DUNGEON", label = "Daily heroic dungeon", name = "Daily Heroic", mode = "HEROIC", size = 5 },
+    { key = "CUSTOM", label = "Custom raid name", name = "Custom" },
+}
+function Inspector_GetRecruitRaidSelection(ad)
+    ad = ad or InspectorDB.ad
+    if ad.raidKey == "CUSTOM" then return "CUSTOM", ad.raidMode or "NORMAL" end
+    local name = string.upper(ad.raidName or "")
+    for _, key in ipairs({ "TOGC", "TOC", "ICC", "RS", "VOA", "ULDUAR", "NAXX", "DAILY" }) do
+        if name:find("^" .. key) then
+            local heroic = key == "TOGC" or key == "DAILY" or name:find("HEROIC", 1, true) or name:find("HC", 1, true)
+            return key == "DAILY" and "DUNGEON" or (key == "TOC" and heroic and "TOGC" or key), heroic and "HEROIC" or "NORMAL"
+        end
+    end
+    return "CUSTOM", ad.raidMode or "NORMAL"
+end
+function Inspector_SetRecruitRaid(key, size, mode)
+    local ad = InspectorDB.ad
+    local previous = Inspector_GetRecruitRaidSelection(ad)
+    for _, raid in ipairs(Inspector_RecruitRaids) do
+        if raid.key == key then
+            if previous ~= key then ad.roleNote = nil end
+            ad.maxSize = raid.size or size or ad.maxSize
+            ad.raidKey, ad.raidMode = key, raid.mode or mode or "NORMAL"
+            if key ~= "CUSTOM" then
+                if key ~= "DUNGEON" and ad.maxSize ~= 10 and ad.maxSize ~= 25 then ad.maxSize = 25 end
+                ad.raidName = raid.name .. " " .. ad.maxSize
+                if raid.heroic or key == "TOC" or key == "TOGC" then
+                    ad.raidName = ad.raidName .. (ad.raidMode == "HEROIC" and " Heroic" or " Normal")
+                end
+            end
+            ad.presetIndex = nil; ad.useCustomText = false
+            return
+        end
+    end
+end
+function Inspector_BuildRolesString(config)
+    local ad = config or (InspectorDB and InspectorDB.ad)
+    if not ad then return "LF All" end
+    local parts, classes, specs = {}, ad.selectedClasses or {}, ad.selectedSpecs or {}
+    for _, group in ipairs(Inspector_RecruitGroups) do
+        local labels = {}
+        for _, key in ipairs(group.specs) do
+            local spec = Inspector_RecruitSpecs[key]
+            if specs[key] and not classes[spec.class] then table.insert(labels, spec.abbr) end
+        end
+        local count = math.max(0, math.floor(tonumber(ad.roleCounts and ad.roleCounts[group.key]) or 0))
+        local names = { tank = "Tank", heal = "Heal", mdps = "MDPS", rdps = "RDPS" }
+        if count > 0 then
+            table.insert(parts, count .. " " .. names[group.key] .. (#labels > 0 and (" (" .. table.concat(labels, "/") .. ")") or ""))
+        elseif #labels > 0 then table.insert(parts, table.concat(labels, "/")) end
+    end
+    local wanted = {}
+    for _, def in ipairs(Inspector_RecruitClasses) do if classes[def[1]] then table.insert(wanted, def[2]) end end
+    if #wanted > 0 then table.insert(parts, table.concat(wanted, "/") .. " (any spec)") end
+    return #parts > 0 and ("LF " .. table.concat(parts, ", ")) or "LF All"
+end
+
+function Inspector_RecruitSelectClass(class, enabled)
+    local ad = InspectorDB.ad
+    ad.selectedClasses = ad.selectedClasses or {}; ad.selectedSpecs = ad.selectedSpecs or {}
+    ad.selectedClasses[class] = enabled and true or nil
+    if enabled then
+        for key, spec in pairs(Inspector_RecruitSpecs) do if spec.class == class then ad.selectedSpecs[key] = nil end end
+    end
+    ad.roles = Inspector_BuildRolesString(ad); ad.useCustomText = false
+end
+function Inspector_RecruitSelectSpec(key, enabled)
+    local ad, spec = InspectorDB.ad, Inspector_RecruitSpecs[key]
+    if not spec then return end
+    ad.selectedClasses = ad.selectedClasses or {}; ad.selectedSpecs = ad.selectedSpecs or {}
+    if enabled then ad.selectedClasses[spec.class] = nil end
+    ad.selectedSpecs[key] = enabled and true or nil
+    ad.roles = Inspector_BuildRolesString(ad); ad.useCustomText = false
+end
+
 function Inspector_FormatAdvertiserMessage()
     local ad = InspectorDB and InspectorDB.ad
     if not ad then return "" end
@@ -289,7 +423,8 @@ function Inspector_FormatAdvertiserMessage()
     local cur, max = Inspector_GetGroupCounts()
     local raidName = ad.raidName or "ICC 25"
     local minGS    = ad.minGS or "5.5k+"
-    local roles    = ad.roles or "LF All"
+    local roles    = Inspector_BuildRolesString(ad)
+    if ad.roleNote and ad.roleNote ~= "" then roles = roles .. " (" .. ad.roleNote .. ")" end
     local expReq   = ad.expReq or ""
     local resText  = Inspector_GetReserveText()
 
@@ -351,7 +486,7 @@ function Inspector_BroadcastNow(customText)
 
     -- 1. City / Hub /yell
     if ad.sendYell then
-        local ok, err = Inspector_SafeSendChatMessage(text, "YELL")
+        local ok, err = Inspector_SafeSendChatMessage(text, "YELL", nil, "advertiser")
         if ok then
             table.insert(sentChannels, "|cffff3333YELL|r")
             anySuccess = true
@@ -364,19 +499,8 @@ function Inspector_BroadcastNow(customText)
     if ad.sendGlobal then
         local gName = ad.globalChannel or "global"
         local chanId, resolvedName = Inspector_ResolveChannel(gName)
-        if not chanId then
-            -- Automatic fallback detection across standard WotLK server channels
-            for _, fallbackName in ipairs({ "global", "world", "LookingForGroup", "lfg" }) do
-                chanId, resolvedName = Inspector_ResolveChannel(fallbackName)
-                if chanId then
-                    ad.globalChannel = fallbackName
-                    break
-                end
-            end
-        end
-
         if chanId then
-            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", chanId)
+            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", chanId, "advertiser")
             if ok then
                 table.insert(sentChannels, string.format("|cfff4d35e[%d. %s]|r", chanId, resolvedName or gName))
                 anySuccess = true
@@ -384,7 +508,7 @@ function Inspector_BroadcastNow(customText)
                 DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffff3322[Inspector] Failed to send to %s: %s|r", resolvedName or gName, tostring(err)))
             end
         else
-            DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector] Could not find global/world channel. Ensure you have joined /global, /world, or /join LookingForGroup.|r")
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Channel not joined: " .. tostring(gName) .. ". Check Recruit > Broadcast.")
         end
     end
 
@@ -392,7 +516,7 @@ function Inspector_BroadcastNow(customText)
     if ad.sendTrade then
         local tId, tName = Inspector_ResolveChannel("Trade")
         if tId then
-            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", tId)
+            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", tId, "advertiser")
             if ok then
                 table.insert(sentChannels, string.format("|cff70d09e[%d. Trade]|r", tId))
                 anySuccess = true
@@ -436,6 +560,14 @@ function Inspector_StartAdTimer()
     local ad = InspectorDB and InspectorDB.ad
     if not ad then return end
 
+    if ad.autoStopOnFull then
+        local cur, max = Inspector_GetGroupCounts()
+        if cur >= max then
+            if Inspector_SetStatus then Inspector_SetStatus("Group is full. Automatic recruitment was not started.") end
+            return false
+        end
+    end
+
     if InCombatLockdown() then
         DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Cannot start advertiser while in combat.")
         return
@@ -460,6 +592,10 @@ function Inspector_StopAdTimer()
     elapsedSinceAd = 0
     elapsedSinceAdUI = 0
     adTimerFrame:Hide()
+    for i = #chatSendQueue, 1, -1 do
+        if chatSendQueue[i].origin == "advertiser" then table.remove(chatSendQueue, i) end
+    end
+    if #chatSendQueue == 0 then chatSendFrame:Hide() end
 
     if Inspector_UpdateAdvertiserUI then
         Inspector_UpdateAdvertiserUI()
@@ -517,9 +653,11 @@ function Inspector_ApplyAdPreset(index)
     local ad = InspectorDB.ad
     ad.presetIndex    = index
     ad.raidName       = p.raidName
+    ad.raidKey, ad.raidMode = nil, nil
     ad.maxSize        = p.maxSize
     ad.minGS          = p.minGS
     ad.roles          = p.roles
+    ad.roleNote       = p.roleNote
     ad.reserveType    = p.reserveType
     ad.customRes      = p.customRes
     ad.expReq         = p.expReq
@@ -535,6 +673,7 @@ function Inspector_ApplyAdPreset(index)
         end
     end
 
+    ad.selectedClasses = {}
     ad.selectedSpecs = {}
     if p.selectedSpecs then
         for sk, val in pairs(p.selectedSpecs) do

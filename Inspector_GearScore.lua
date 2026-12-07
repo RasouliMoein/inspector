@@ -6,21 +6,6 @@
 
 local floor = math.floor
 
-local function GetScoreColor(score)
-    local progress = math.max(0, math.min(1, (tonumber(score) or 0) / 6000))
-    return 1 - progress, 0.2 + (0.7 * progress), 0.15, "Gear"
-end
-
-function Inspector_GetQuality(itemScore)
-    if type(GearScore_GetQuality) == "function" then
-        local ok, red, green, blue, description = pcall(GearScore_GetQuality, itemScore)
-        if ok and type(red) == "number" and type(green) == "number" and type(blue) == "number" then
-            return red, green, blue, description
-        end
-    end
-    return GetScoreColor(itemScore)
-end
-
 -- Returns score, itemLevel, R, G, B, equipLoc, enchantMultiplier.
 -- A missing score provider is represented as score 0; item level and audit
 -- data remain available through the normal item APIs.

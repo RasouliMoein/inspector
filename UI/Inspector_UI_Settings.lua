@@ -1,290 +1,72 @@
--------------------------------------------------------------------------------
---                     Inspector_UI_Settings.lua                             --
--- Settings & Commands module. All settings write directly to InspectorDB.  --
--- WoW 3.3.5a (Interface: 30300).                                           --
--------------------------------------------------------------------------------
-
-local C  = Inspector_UI.C
-local UC = Inspector_UI.UC
-
--- ============================================================
--- BUILD MODULE FRAME
--- ============================================================
-function Inspector_Settings_Build(parent)
-    local W   = (parent:GetWidth() and parent:GetWidth() > 0) and parent:GetWidth() or (Inspector_UI.CONTENT_W or 675)
-    local PAD = 16
-
-    local root = CreateFrame("Frame", "InspectorModuleSettings", parent)
-    root:SetAllPoints(parent)
-
-    local header = Inspector_UI_MakeCard(root, { x = 10, y = -8, w = 855, h = 62 })
-    Inspector_UI_MakeSectionHeader(header, { x = 14, y = -13, label = "Make Inspector yours" })
-    local description = Inspector_UI_MakeText(header, nil, "OVERLAY", "GameFontHighlightSmall")
-    description:SetPoint("TOPLEFT", header, "TOPLEFT", 16, -37)
-    description:SetTextColor(UC(C.TEXT_SEC))
-    description:SetText("Display preferences, window controls, and report options. Changes save automatically.")
-
-    local sf, content = Inspector_UI_MakeScrollFrame(root, {
-        name = "InspectorSettingsSF",
-        x = 0, y = -82, x2 = -20, y2 = 0, contentH = 600,
-    })
-
-    local y = -PAD
-
-    -- --- General & Display ------------------------------------
-    Inspector_UI_MakeSectionHeader(content, { x = PAD, y = y, label = "General & Display" })
-    y = y - 22
-    Inspector_UI_MakeDivider(content, { x = PAD, y = y, rightPad = PAD })
-    y = y - 10
-
-    local genCBs = {
-        {
-            label = "Auto-open Inspector window on /inspect target",
-            dbKey = "autoOpen",
-            onChanged = function(_, v)
-                Inspector_SetStatus(v and "Auto-open on inspect enabled." or "Auto-open on inspect disabled.")
-            end,
-        },
-        {
-            label = "Show item level numbers on equipment slot icons",
-            dbKey = "showIlvl",
-            onChanged = function(_, v)
-                if Inspector_GetCurrentData and Inspector_UpdateDisplay then
-                    local data = Inspector_GetCurrentData()
-                    if data then Inspector_UpdateDisplay(data) end
-                end
-                Inspector_SetStatus(v and "Item levels enabled on equipment slots." or "Item levels hidden on equipment slots.")
-            end,
-        },
-        {
-            label = "Show red PvP glow borders on PvP equipment slots",
-            dbKey = "showPvPGlow",
-            onChanged = function(_, v)
-                if Inspector_GetCurrentData and Inspector_UpdateDisplay then
-                    local data = Inspector_GetCurrentData()
-                    if data then Inspector_UpdateDisplay(data) end
-                end
-                Inspector_SetStatus(v and "PvP slot glow borders enabled." or "PvP slot glow borders disabled.")
-            end,
-        },
-        {
-            label = "Lock Inspector window position (disable dragging)",
-            dbKey = "locked",
-            onChanged = function(_, v)
-                Inspector_SetStatus(v and "Window position locked (cannot drag)." or "Window position unlocked (can drag).")
-            end,
-        },
-        {
-            label = "Show Minimap button",
-            dbKey = "showMinimap",
-            onChanged = function(_, v)
-                if Inspector_ToggleMinimapButton then
-                    Inspector_ToggleMinimapButton(v)
-                end
-                Inspector_SetStatus(v and "Minimap button shown." or "Minimap button hidden.")
-            end,
-        },
-    }
-    for _, cd in ipairs(genCBs) do
-        local cb = Inspector_UI_MakeCheckBox(content, {
-            name       = "InspectorSetCB_"..cd.dbKey,
-            label      = cd.label,
-            x          = PAD, y = y,
-            dbTable    = InspectorDB, dbKey = cd.dbKey,
-            labelWidth = 420,
-            onChanged  = cd.onChanged,
-        })
-        y = y - 28
-    end
-
-    y = y - 10
-
-    local resetPosBtn = Inspector_UI_MakeButton(content, {
-        name = "InspectorSetResetPos", text = "Reset Window Position",
-        x = PAD, y = y, w = 180, h = 22,
-        tooltip = { "Reset Window Position", "Moves the Inspector window back to screen center." },
-        onClick = function(self)
-            if InspectorFrame then
-                InspectorFrame:SetUserPlaced(false)
-                InspectorFrame:ClearAllPoints()
-                InspectorFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-                if InspectorDB then
-                    InspectorDB.x = nil
-                    InspectorDB.y = nil
-                end
-            end
-            if Inspector_SetStatus then
-                Inspector_SetStatus("|cff70d09eWindow position reset to screen center.|r")
-            end
-            local chat = DEFAULT_CHAT_FRAME or ChatFrame1
-            if chat then
-                chat:AddMessage("|cfff4d35e[Inspector]|r Window position reset to center.")
-            end
-            self:SetText("|cff70d09ePosition Reset!|r")
-            local t = 0
-            self:SetScript("OnUpdate", function(btn, elapsed)
-                t = t + elapsed
-                if t >= 1.5 then
-                    btn:SetScript("OnUpdate", nil)
-                    btn:SetText("Reset Window Position")
-                end
-            end)
-        end,
-    })
-
-    local resetMMBtn = Inspector_UI_MakeButton(content, {
-        name = "InspectorSetResetMM", text = "Reset Minimap Button",
-        x = PAD + 188, y = y, w = 160, h = 22,
-        tooltip = { "Reset Minimap Button", "Returns the minimap button to its default position." },
-        onClick = function(self)
-            if InspectorDB then
-                InspectorDB.minimapAngle = 215
-                InspectorDB.showMinimap  = true
-            end
-            if not minimapButton and Inspector_CreateMinimapButton then
-                Inspector_CreateMinimapButton()
-            end
-            if Inspector_UpdateMinimapPosition then
-                Inspector_UpdateMinimapPosition()
-            end
-            if Inspector_ToggleMinimapButton then
-                Inspector_ToggleMinimapButton(true)
-            end
-            local cb = _G["InspectorSetCB_showMinimap"]
-            if cb then cb:SetChecked(1) end
-            if Inspector_SetStatus then
-                Inspector_SetStatus("|cff70d09eMinimap button reset to default angle (215 deg).|r")
-            end
-            local chat = DEFAULT_CHAT_FRAME or ChatFrame1
-            if chat then
-                chat:AddMessage("|cfff4d35e[Inspector]|r Minimap button reset to default position.")
-            end
-            self:SetText("|cff70d09eMinimap Reset!|r")
-            local t = 0
-            self:SetScript("OnUpdate", function(btn, elapsed)
-                t = t + elapsed
-                if t >= 1.5 then
-                    btn:SetScript("OnUpdate", nil)
-                    btn:SetText("Reset Minimap Button")
-                end
-            end)
-        end,
-    })
-
-    y = y - 32
-
-    -- --- Report Message Options -------------------------------
-    Inspector_UI_MakeSectionHeader(content, { x = PAD, y = y, label = "Report Message Options" })
-    y = y - 22
-    Inspector_UI_MakeDivider(content, { x = PAD, y = y, rightPad = PAD })
-    y = y - 10
-
-    local repCBs = {
-        { label = "Include GearScore",          dbKey = "reportGS",       col = 1 },
-        { label = "Include Missing Enchants",    dbKey = "reportEnchants", col = 2 },
-        { label = "Include Average Item Level",  dbKey = "reportIlvl",     col = 1 },
-        { label = "Include Empty Sockets & Gems",dbKey = "reportGems",     col = 2 },
-        { label = "Include Talent Spec",         dbKey = "reportSpec",     col = 1 },
-        { label = "Include Specific Slot Names", dbKey = "reportDetails",  col = 2 },
-        { label = "Include PvP Pieces Count",    dbKey = "reportPvP",      col = 1 },
-        { label = "Include Raid Group Number",   dbKey = "reportGroup",    col = 2 },
-    }
-    local colW3 = math.floor((W - PAD * 2 - 20) / 2)
-    local rowY1 = y
-    local col1rows, col2rows = 0, 0
-    for _, cd in ipairs(repCBs) do
-        local xOff = cd.col == 1 and PAD or PAD + colW3
-        local rowY = cd.col == 1 and (rowY1 - col1rows * 24) or (rowY1 - col2rows * 24)
-        Inspector_UI_MakeCheckBox(content, {
-            name       = "InspectorRepSet_"..cd.dbKey,
-            label      = cd.label,
-            x          = xOff, y = rowY,
-            dbTable    = InspectorDB, dbKey = cd.dbKey,
-            labelWidth = math.min(260, colW3 - 32),
-            onChanged  = function()
-                if Inspector_SetStatus then
-                    Inspector_SetStatus("Report settings updated.")
-                end
-            end,
-        })
-        if cd.col == 1 then col1rows = col1rows + 1 else col2rows = col2rows + 1 end
-    end
-    y = rowY1 - math.max(col1rows, col2rows) * 24 - 16
-
-    -- --- Slash Commands Reference -----------------------------
-    Inspector_UI_MakeSectionHeader(content, { x = PAD, y = y, label = "Slash Commands" })
-    y = y - 22
-    Inspector_UI_MakeDivider(content, { x = PAD, y = y, rightPad = PAD })
-    y = y - 10
-
-    local slashCard = Inspector_UI_MakeCard(content, { x = PAD, y = y, w = W - PAD * 2 - 20, h = 120 })
-    local slashCmds = {
-        "/ins                - Open Inspector window",
-        "/ins ad             - Open Raid Advertiser",
-        "/ins broadcast      - Broadcast immediately (all configured channels)",
-        "/ins details        - Open Details & Audit tab",
-        "/ins achievements   - Open Raid Achievements tab",
-        "/ins config         - Open Settings",
-        "/ins move <1-8>     - Move inspected player to Raid Group N",
-        "/ins minimap        - Toggle minimap button",
-        "/ins target         - Inspect current target",
-    }
-    for idx, cmd in ipairs(slashCmds) do
-        local fs = Inspector_UI_MakeText(slashCard, nil, "OVERLAY", "GameFontNormalSmall")
-        fs:SetPoint("TOPLEFT", slashCard, "TOPLEFT", 10, -(idx - 1) * 12 - 8)
-        fs:SetWidth(W - PAD * 2 - 40); fs:SetJustifyH("LEFT")
-        local cmdPart, descPart = cmd:match("^(/[^-]+)(- .+)$")
-        if cmdPart and descPart then
-            fs:SetText(Inspector_UI_AccentStr(cmdPart) .. Inspector_UI_MutedStr(descPart))
-        else
-            fs:SetText(cmd); fs:SetTextColor(UC(C.TEXT_SEC))
-        end
-    end
-    y = y - 130
-
-    -- --- About ------------------------------------------------
-    Inspector_UI_MakeSectionHeader(content, { x = PAD, y = y, label = "About" })
-    y = y - 22
-    Inspector_UI_MakeDivider(content, { x = PAD, y = y, rightPad = PAD })
-    y = y - 10
-
-    local aboutCard = Inspector_UI_MakeCard(content, { x = PAD, y = y, w = W - PAD * 2 - 20, h = 56 })
-    local aboutFS = Inspector_UI_MakeText(aboutCard, nil, "OVERLAY", "GameFontNormal")
-    aboutFS:SetPoint("TOPLEFT", aboutCard, "TOPLEFT", 10, -10)
-    aboutFS:SetText(Inspector_UI_AccentStr("Inspector Suite") .. " " ..
-        Inspector_UI_MutedStr(Inspector_Version or "v1.0") .. " " ..
-        Inspector_UI_SecStr("- WoW 3.3.5a / Interface: 30300"))
-
-    local aboutFS2 = Inspector_UI_MakeText(aboutCard, nil, "OVERLAY", "GameFontNormalSmall")
-    aboutFS2:SetPoint("TOPLEFT", aboutFS, "BOTTOMLEFT", 0, -8)
-    aboutFS2:SetTextColor(UC(C.TEXT_MUTED))
-    aboutFS2:SetText("Raid master toolkit: Player Inspector, Gear Audit, Raid Achievements, Raid Advertiser, Group Management.")
-
-    -- Update content height
-    content:SetHeight(math.abs(y) + 80)
-
-    return root
+-- Compact settings with fixed category pages.
+local C, UC = Inspector_UI.C, Inspector_UI.UC
+local pages, tabs, checkboxes = {}, {}, {}
+local W = Inspector_UI.CONTENT_W
+local function Text(parent, text, y, color)
+    local fs = Inspector_UI_MakeText(parent, nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, y); fs:SetWidth(W - 16)
+    fs:SetJustifyH("LEFT"); fs:SetWordWrap(false); fs:SetTextColor(UC(color or C.TEXT_SEC)); fs:SetText(text)
+    return fs
 end
-
--- ============================================================
--- MODULE REGISTRATION
--- ============================================================
-Inspector_Shell_RegisterModule({
-    key      = "settings",
-    label    = "Settings",
-    icon     = "Interface\\Icons\\INV_Misc_Gear_01",
-    onCreate = function(parent) return Inspector_Settings_Build(parent) end,
-    onShow   = function()
-        -- Sync all checkboxes from DB on show
-        for _, k in ipairs({"autoOpen","showIlvl","showPvPGlow","locked","showMinimap",
-                             "reportGS","reportIlvl","reportSpec","reportPvP",
-                             "reportEnchants","reportGems","reportDetails","reportGroup"}) do
-            local cb = _G["InspectorSetCB_"..k] or _G["InspectorRepSet_"..k]
-            if cb then cb:SetChecked(InspectorDB[k] == true and 1 or nil) end
-        end
-    end,
-    onHide   = function() end,
-})
+local function ShowPage(id)
+    for i, page in ipairs(pages) do if i == id then page:Show() else page:Hide() end; tabs[i]:SetSelected(i == id) end
+end
+local function Check(parent, key, label, y, db, callback, name)
+    local cb = Inspector_UI_MakeCheckBox(parent, { name = name or ("InspectorSetCB_" .. key), label = label,
+        x = 8, y = y, dbTable = db or InspectorDB, dbKey = key, labelWidth = W - 44, onChanged = callback })
+    table.insert(checkboxes, { cb = cb, db = db or InspectorDB, key = key })
+end
+function Inspector_Settings_Build(parent)
+    local root = CreateFrame("Frame", "InspectorModuleSettings", parent); root:SetAllPoints(parent)
+    for i, label in ipairs({ "Display", "Reports", "Recruitment" }) do
+        local id = i
+        tabs[i] = Inspector_UI_MakeButton(root, { name = "InspectorSettingsTab_" .. i, text = label,
+            x = (i - 1) * 172, y = 0, w = 166, h = 26, onClick = function() ShowPage(id) end })
+        pages[i] = CreateFrame("Frame", nil, root); pages[i]:SetSize(W, Inspector_UI.CONTENT_H - 36)
+        pages[i]:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -36)
+    end
+    Text(pages[1], "Window and inspection", -4, C.ACCENT)
+    Check(pages[1], "autoOpen", "Open Inspector automatically when inspecting", -34)
+    Check(pages[1], "locked", "Lock window position", -66)
+    Check(pages[1], "showIlvl", "Show item levels on character equipment", -98, nil, function()
+        if Inspector_GetCurrentData() then Inspector_UpdateDisplay(Inspector_GetCurrentData()) end
+    end)
+    Check(pages[1], "showPvPGlow", "Highlight PvP equipment", -130, nil, function()
+        if Inspector_GetCurrentData() then Inspector_UpdateDisplay(Inspector_GetCurrentData()) end
+    end)
+    Check(pages[1], "showMinimap", "Show minimap button", -162, nil, function(_, value) Inspector_ToggleMinimapButton(value) end)
+    Inspector_UI_MakeButton(pages[1], { name = "InspectorSetResetPos", text = "Center window", x = 8, y = -210, w = 190, h = 26,
+        onClick = function()
+            InspectorFrame:SetUserPlaced(false); InspectorFrame:ClearAllPoints(); InspectorFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            InspectorDB.x, InspectorDB.y = nil, nil
+        end })
+    Inspector_UI_MakeButton(pages[1], { text = "Reset minimap position", x = 210, y = -210, w = 220, h = 26,
+        onClick = function() InspectorDB.minimapAngle = 215; Inspector_UpdateMinimapPosition() end })
+    Text(pages[1], "Drag the title bar to move. Escape closes Inspector.", -258)
+    Text(pages[2], "Include in inspection reports", -4, C.ACCENT)
+    for i, def in ipairs({ { "reportGS", "GearScore" }, { "reportIlvl", "Average item level" }, { "reportSpec", "Talent specialization" },
+        { "reportEnchants", "Enchant audit" }, { "reportGems", "Socket audit" }, { "reportPvP", "PvP equipment" },
+        { "reportDetails", "Affected slot names" }, { "reportGroup", "Raid group" }, { "reportTier", "Tier 9 / Tier 10 set pieces" } }) do
+        Check(pages[2], def[1], def[2], -34 - (i - 1) * 30)
+    end
+    Text(pages[3], "Applicant capture", -4, C.ACCENT)
+    Check(pages[3], "enabled", "Listen for recruitment whispers", -34, InspectorDB.queue, nil, "InspectorQueueEnabled")
+    Check(pages[3], "onlyWhenAd", "Only capture around recent recruitment ads", -66, InspectorDB.queue, nil, "InspectorAppChkOnlyAd")
+    Check(pages[3], "soundAlert", "Play a sound for new applicants", -98, InspectorDB.queue, nil, "InspectorAppChkSound")
+    Text(pages[3], "Keyword filter (comma separated; empty accepts all)", -146)
+    local eb = Inspector_UI_MakeEditBox(pages[3], { x = 8, y = -166, w = W - 16, h = 26,
+        onChanged = function(self, user) if user then InspectorDB.queue.filterKeywords = self:GetText() end end })
+    eb:SetText(InspectorDB.queue.filterKeywords or "")
+    Text(pages[3], "The queue keeps up to 50 applicants until /reload or exit.", -218)
+    Text(pages[3], "Class, role, and GS from whispers are unverified claims.", -242)
+    Text(pages[3], "Broadcast channels and timers are in Recruit > Broadcast.", -278)
+    root:SetScript("OnShow", function()
+        for _, entry in ipairs(checkboxes) do entry.cb:SetChecked(entry.db[entry.key] == true) end
+        eb:SetText(InspectorDB.queue.filterKeywords or "")
+    end)
+    ShowPage(1); return root
+end
+Inspector_Shell_RegisterModule({ key = "settings", label = "Settings", icon = "Interface\\Icons\\INV_Misc_Gear_01", onCreate = Inspector_Settings_Build })
 
 -- ============================================================
 -- BLIZZARD INTERFACE OPTIONS REGISTRATION
@@ -367,7 +149,7 @@ local function Inspector_RegisterBlizzardInterfaceOptions()
         name       = "InspectorBlizzOpt_autoOpen",
         label      = "Auto-open Inspector window on /inspect target",
         x          = 16, y = -110,
-        dbTable    = InspectorDB, dbKey = "autoOpen",
+        onChanged = function(_, value) if InspectorDB then InspectorDB.autoOpen = value end end,
         labelWidth = 360,
     })
 
@@ -375,9 +157,10 @@ local function Inspector_RegisterBlizzardInterfaceOptions()
         name       = "InspectorBlizzOpt_showMinimap",
         label      = "Show Minimap button",
         x          = 16, y = -138,
-        dbTable    = InspectorDB, dbKey = "showMinimap",
+
         labelWidth = 360,
         onChanged  = function(_, v)
+            if InspectorDB then InspectorDB.showMinimap = v end
             if Inspector_ToggleMinimapButton then Inspector_ToggleMinimapButton(v) end
         end,
     })
@@ -389,6 +172,7 @@ local function Inspector_RegisterBlizzardInterfaceOptions()
         end
     end
 
+    panel:SetScript("OnShow", function() panel.refresh() end)
     InterfaceOptions_AddCategory(panel)
 end
 

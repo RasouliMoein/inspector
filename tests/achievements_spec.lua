@@ -63,6 +63,7 @@ local function fresh()
     originalSet = function(unit) requests[#requests + 1] = UnitGUID(unit); return pendingResult end
     originalClear = function() clears = clears + 1; responses = {} end
     SetAchievementComparisonUnit, ClearAchievementComparisonUnit = originalSet, originalClear
+    GetStatistic, GetComparisonStatistic = nil, nil
     GetAchievementInfo, GetAchievementComparisonInfo = getInfo, getComparison
     AchievementFrame, AchievementFrameComparison = nil, nil
     InspectFrame = nil
@@ -260,6 +261,69 @@ test("earning an achievement updates a selected self snapshot", function()
     localDone[4584] = true
     InspectorAchievementEvents.scripts.OnEvent(InspectorAchievementEvents, "ACHIEVEMENT_EARNED", 4584)
     assert(Inspector_Achievements_Get(P).items[4584].completed)
+end)
+
+test("boss statistics wait for owned readiness and remain separate from milestone totals", function()
+    local statReads = 0
+    GetStatistic = function() error("remote capture read local statistics") end
+    GetComparisonStatistic = function(id)
+        statReads = statReads + 1
+        return id == 4688 and "1,234" or (id == 4820 and "0" or "--")
+    end
+    local snapshot = Inspector_Achievements_Request("target")
+    assert(statReads == 0 and not next(snapshot.statistics))
+    emit(B); assert(statReads == 0)
+    emit(A); snapshot = Inspector_Achievements_Get(A)
+    assert(snapshot.statistics[4688].value == "1234")
+    assert(snapshot.statistics[4820].known and snapshot.statistics[4820].value == "0")
+    assert(not snapshot.statistics[4653].known and snapshot.criticalDone == 0)
+end)
+test("self statistics never fall back to another character when the local API is missing", function()
+    selectUnit("player")
+    GetComparisonStatistic = function() error("self capture read comparison statistics") end
+    local snapshot = Inspector_Achievements_Request("player")
+    assert(not snapshot.statistics[4688].known)
+    GetStatistic = function() return "17" end
+    snapshot = Inspector_Achievements_Request("player", true)
+    assert(snapshot.statistics[4688].value == "17")
+end)
+test("unavailable, negative, fractional, and failed statistic values do not become zero", function()
+    GetComparisonStatistic = function(id)
+        if id == 4688 then return "-1" end
+        if id == 4820 then return "2.5" end
+        if id == 4653 then error("server statistic unsupported") end
+        return "--"
+    end
+    Inspector_Achievements_Request("target"); emit(A)
+    local stats = Inspector_Achievements_Get(A).statistics
+    assert(not stats[4688].known and not stats[4820].known and not stats[4653].known)
+end)
+test("interrupted achievement comparisons never read another player's statistics", function()
+    local statReads = 0
+    GetComparisonStatistic = function() statReads = statReads + 1; return "42" end
+    Inspector_Achievements_Request("target")
+    SetAchievementComparisonUnit("mouseover"); emit(A)
+    assert(statReads == 0 and Inspector_Achievements_Get(A).state == "unavailable")
+end)
+
+test("ToC and ToGC keep distinct achievements, counts, raid keys, and player sizes", function()
+    GetComparisonStatistic = function(id)
+        return ({ [4044] = "7", [4046] = "11", [4045] = "2", [4047] = "3" })[id] or "--"
+    end
+    responses[3917] = { completed = true }
+    Inspector_Achievements_Request("target"); emit(A)
+    local snapshot = Inspector_Achievements_Get(A)
+    assert(snapshot.items[3917].completed and not snapshot.items[3918].completed)
+    assert(snapshot.statistics[4044].value == "7" and snapshot.statistics[4045].value == "2")
+    assert(snapshot.statistics[4046].value == "11" and snapshot.statistics[4047].value == "3")
+    for _, milestone in ipairs(Inspector_RaidMilestones) do
+        if milestone.key == "togc" or milestone.key == "insanity" then assert(milestone.raid == "TOGC") end
+        if milestone.key == "toc" then assert(milestone.raid == "TOC") end
+    end
+    for _, stat in ipairs(Inspector_RaidStatistics) do
+        if stat.key == "toc_clears" then assert(stat.raid == "TOC" and stat.ids[1] == 4044 and stat.ids[2] == 4046) end
+        if stat.key == "togc_clears" then assert(stat.raid == "TOGC" and stat.ids[1] == 4045 and stat.ids[2] == 4047) end
+    end
 end)
 
 print(string.format("%d achievement regression scenarios passed (%s)", count, _VERSION))

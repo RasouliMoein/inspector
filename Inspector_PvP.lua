@@ -4,23 +4,13 @@
 --   1. Resilience stat via GetItemStats  (locale-independent, primary)     --
 --   2. Tooltip resilience text scan      (equip-effect resilience, gems)   --
 --   3. Item name prefix matching         (English clients only, tertiary)  --
--- Includes a retry queue for items not yet in the client cache.            --
+-- Uncached items are re-audited by the selected-player inspect pipeline.            --
 -------------------------------------------------------------------------------
 
 -- Hidden scanning tooltip - used for Priority 2 resilience scan.
 -- ClearLines() is always called before use to prevent line bleed.
 local scanTip = CreateFrame("GameTooltip", "InspectorScanTip", UIParent, "GameTooltipTemplate")
 scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
-
--- Retry queue: items whose data was not yet cached when PvP scan ran.
--- Structure: [itemId] = { { link, slotId }, ... }
-Inspector_PvPRetryQueue = {}
-
--- Globals updated during scan (used by UI retry callbacks)
-InspectorCurrentPvPData    = nil
-InspectorCurrentTotalResil = 0
-InspectorCurrentPvPCount   = 0
-InspectorCurrentEquipCount = 0
 
 -- ============================================================
 -- PRIORITY 1: Resilience via GetItemStats
@@ -46,9 +36,10 @@ local function ScanTooltipForResilience(itemLink)
         local leftLine = _G["InspectorScanTipTextLeft" .. i]
         if leftLine then
             local text = leftLine:GetText() or ""
-            if string.find(text, "Resilience") and not string.find(text, "Requires ") then
+            local lower = string.lower(text)
+            if string.find(lower, "resilience", 1, true) and not string.find(lower, "requires ", 1, true) then
                 -- Inactive set bonus check (e.g. "(2) Set: Improves resilience..." when only 1 piece is worn)
-                local isSetBonus = string.find(text, "Set:")
+                local isSetBonus = string.find(lower, "set:", 1, true)
                 local isInactive = false
                 if isSetBonus then
                     local r, g, b = leftLine:GetTextColor()
@@ -59,10 +50,10 @@ local function ScanTooltipForResilience(itemLink)
 
                 if not isInactive then
                     -- Match number before "Resilience" (e.g. "+50 AP and 20 Resilience")
-                    local value = string.match(text, "(%d+)%s*Resilience")
+                    local value = string.match(lower, "(%d+)%s*resilience")
                     -- Match number after "Resilience" (e.g. "Improves your resilience rating by 123")
                     if not value then
-                        value = string.match(text, "Resilience.-(%d+)")
+                        value = string.match(lower, "resilience.-(%d+)")
                     end
 
                     if value then
@@ -180,16 +171,9 @@ function Inspector_ScanPvP(unitToken, slotScores)
         if link then
             equippedCount = equippedCount + 1
 
-            -- Verify item is in client cache; if not, queue for retry
+            -- Unknown metadata stays partial until the core re-audits captured links.
             local itemName = GetItemInfo(link)
             if not itemName then
-                local itemId = tonumber(string.match(link, "item:(%d+)"))
-                if itemId then
-                    if not Inspector_PvPRetryQueue[itemId] then
-                        Inspector_PvPRetryQueue[itemId] = {}
-                    end
-                    tinsert(Inspector_PvPRetryQueue[itemId], { link = link, slotId = slotId })
-                end
                 pvpData[slotId] = {
                     isPvP        = false,
                     resilience   = 0,
@@ -230,55 +214,4 @@ function Inspector_ScanPvP(unitToken, slotScores)
     end
 
     return pvpData, totalResil, pvpCount, equippedCount, totalBaseResil, totalGemResil
-end
-
--- ============================================================
--- RETRY HANDLER
--- Called from Inspector_Core when GET_ITEM_INFO_RECEIVED fires.
--- Re-classifies any queued items whose data is now available,
--- then refreshes just those slot buttons in the UI.
--- ============================================================
-function Inspector_PvPRetryItem(itemId)
-    local pending = Inspector_PvPRetryQueue[itemId]
-    if not pending then return end
-
-    for _, entry in ipairs(pending) do
-        local link   = entry.link
-        local slotId = entry.slotId
-
-        local itemName = GetItemInfo(link)
-        if itemName then
-            local isPvP, slotResil, baseResil, gemResil, enchantResil = ClassifyItem(link, slotId)
-
-            -- Update shared globals
-            if InspectorCurrentPvPData then
-                local wasAlreadyPvP = InspectorCurrentPvPData[slotId] and
-                                      InspectorCurrentPvPData[slotId].isPvP
-                local oldResil = InspectorCurrentPvPData[slotId] and
-                                 InspectorCurrentPvPData[slotId].resilience or 0
-
-                InspectorCurrentPvPData[slotId] = {
-                    isPvP        = isPvP,
-                    resilience   = slotResil,
-                    baseResil    = baseResil,
-                    gemResil     = gemResil,
-                    enchantResil = enchantResil,
-                    hasResilGems = (gemResil > 0),
-                }
-
-                if isPvP and not wasAlreadyPvP then
-                    InspectorCurrentPvPCount = InspectorCurrentPvPCount + 1
-                elseif not isPvP and wasAlreadyPvP then
-                    InspectorCurrentPvPCount = math.max(0, InspectorCurrentPvPCount - 1)
-                end
-
-                InspectorCurrentTotalResil = math.max(0, (InspectorCurrentTotalResil or 0) - oldResil + slotResil)
-            end
-
-            -- Refresh this slot's PvP badge in the UI
-            Inspector_UI_UpdateSlotPvP(slotId, isPvP, slotResil)
-        end
-    end
-
-    Inspector_PvPRetryQueue[itemId] = nil
 end

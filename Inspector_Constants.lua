@@ -3,7 +3,7 @@
 -- Shared slot layout, audit metadata, class colors, and PvP prefixes.      --
 -------------------------------------------------------------------------------
 
-Inspector_Version = "1.1.1"
+Inspector_Version = "1.3.0"
 
 
 -- ============================================================
@@ -113,17 +113,18 @@ Inspector_DefaultDB = {
     reportEnchants = true,    -- include Missing Enchants
     reportGems     = true,    -- include Empty Sockets & Gems
     reportPvP      = true,    -- include PvP piece count
+    reportTier     = true,
     reportGroup    = false,   -- include Raid Group
     reportDetails  = true,    -- include slot names (Head, Feet) vs count only
     -- Advertiser & Recruitment configuration
     ad = {
-        presetIndex    = 1,
+        presetIndex    = 0,
         raidName       = "ICC 25 Normal",
         maxSize        = 25,
         minGS          = "5.5k+",
-        roles          = "LF 1 Tank (BDK/Prot Pala), 2 Heals (Hpal/Rsham/Disc), 4 RDPS (Fire/Boomie)",
-        reserveType    = "B+O+P",   -- backwards-compat fallback
-        reserves       = { boe = false, sfs = false, primo = false, bop = true },
+        roles          = "LF All",
+        reserveType    = "",       -- legacy single-reserve field
+        reserves       = { boe = false, sfs = false, primo = false, bop = false },
         customRes      = "",
         expReq         = "",
         requireDiscord = true,
@@ -136,8 +137,9 @@ Inspector_DefaultDB = {
         interval       = 60,        -- seconds (min 30)
         autoStopOnFull = true,
         includeRoster  = true,
-        roleCounts     = { tank = 1, heal = 2, mdps = 0, rdps = 4 },
-        selectedSpecs  = { bdk = true, ppala = true, hpala = true, rsham = true, disco = true, fmage = true, boomy = true },
+        roleCounts     = { tank = 0, heal = 0, mdps = 0, rdps = 0 },
+        selectedClasses = {},
+        selectedSpecs  = {},
     },
     -- Applicant Queue configuration
     queue = {

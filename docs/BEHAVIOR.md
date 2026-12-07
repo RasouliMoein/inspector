@@ -25,20 +25,53 @@ a snapshot. **Refresh** requests new data for the pinned player. If the characte
 is no longer available, target that player nearby and use Inspect Target.
 A timeout keeps the last completed results on screen.
 
-## Raid achievements
+## Compact inspection and tier sets
+
+The window is 530 x 620 UI units. Main navigation is horizontal. The Gear view
+fits all 17 audited slots without scrolling. Each row has an enchant icon and
+visible effect text, plus individual gem icons with their own item tooltips.
+Enchants use a shared engraving icon; empty sockets use a red cross. Uncached
+gems show a question mark until item metadata arrives. Gem item links come from
+GetItemGem on the captured equipment link: the gem fields inside an equipment
+link are enchantment IDs and must not be queried as item IDs. Clients without
+GetItemGem retain occupied-socket markers with an explanation. Full item/audit
+details also appear on hover. Character, Experience, and Report share the pinned character.
+
+Two cards above the inspection tabs show equipped Tier 9 and Tier 10 totals,
+matching sets, and 2pc/4pc thresholds. Active thresholds have green text and
+borders. Hover either card for that tier's set breakdown. Counts use item IDs
+from AzerothCore's original 3.3.5a item_template itemset data, covering all ten
+classes, both T9 factions, and all upgrade ranks (1,140 item IDs). Item names
+and cached tooltips are not needed. Different specialization sets are not
+combined into a false 4-piece bonus. The summary describes equipped pieces,
+not bank/bag contents or performance. Reports can include it via Tier sets.
+
+## Raid achievements and statistics
 
 Each inspection requests the selected character's raid achievements. The default
-Critical view prioritizes Lich King normal and heroic kills, ICC normal and
+Key kills view prioritizes Lich King normal and heroic kills, ICC normal and
 heroic full clears, Halion normal and heroic kills, ToGC clears, and A Tribute
-to Insanity. Separate columns show 10-player and 25-player completion and dates.
-Filters expose ICC wing clears, RS/ToC, and older raid milestones, including
+to Insanity. The size switch selects 10-player or 25-player completion and dates.
+Filters expose ICC wing clears, RS, normal ToC, heroic ToGC, and older raid milestones, including
 Ulduar, Algalon, Yogg-Saron without keepers, and Naxxramas.
 
-Results are character-specific snapshots cached for five minutes. **Refresh
-achievements** checks them again without refreshing gear; a full inspection
+Results are character-specific snapshots cached for five minutes. **Refresh**
+checks them again without refreshing gear; a full inspection
 refresh also refreshes achievements. Missing or timed-out responses are shown
 as unavailable, rather than confirmed unearned achievements. The summary counts
 earned milestone achievements, rather than boss kills or a raid-readiness score.
+
+Experience also shows recorded boss statistics for ICC, RS, ToC, ToGC, and
+selected older raid bosses. The size switch selects 10/25-player records.
+Matching boss statistics share their achievement row, showing status, count,
+and earned date together. Other normal and heroic statistics have separate
+labeled rows. Normal ToC and heroic ToGC have separate raid filters, boss rows,
+and full-clear statistics (4044/4046 for normal, 4045/4047 for heroic).
+The default Key kills overview fits without scrolling. Completion and rescue
+statistics retain those labels. Statistics are captured in the same owned
+comparison response as achievements and cached with that character. Unsupported,
+missing, failed, and nonnumeric values remain unavailable; only an explicit zero
+is shown as zero. Kill totals do not establish recent activity or player skill.
 
 Inspector preserves an open Blizzard achievement comparison and detects other
 addons changing or clearing the shared comparison. Ambiguous replies without
@@ -54,11 +87,40 @@ PvP analysis tab in the current interface.
 
 ## Recruitment and applicants
 
+Recruit uses Compose and Options & templates pages. Compose puts raid, size,
+difficulty, requirements, role counts, and classes together. Standard raid choices
+generate explicit normal/heroic names; ToC heroic switches to ToGC. Custom names
+remain editable and control their own difficulty wording. Options contains
+templates, channels, timer, reserves, and message preferences. Preview and dispatch
+remain visible on both pages. Fresh installations start without preselected role,
+spec, or reserve requirements; saved choices remain intact.
+
+Clicking a class selects any spec for that class and exposes its spec buttons
+below the class grid. Any-spec and specific-spec selections for the same class are
+mutually exclusive. Selecting a hybrid class does not assign a role. Role
+counts remain separate. Presets replace class/spec choices; existing saved spec
+choices and intentionally cleared selections survive reload.
+
+Applicants use a scrollable list with a selected applicant's message and actions
+below. Hover the message for its full text. Listening and keyword preferences
+are in Settings > Recruitment. Display and report options have their own pages.
+
 Recruitment messages can be queued for Yell, a configured global channel, and
 Trade where available. Chat submission is paced, and long messages are split
 into queued lines. The client does not provide a delivery confirmation to
 Inspector, so a successful queue operation does not prove channel acceptance.
-The recurring broadcast interval is at least 30 seconds.
+The recurring broadcast interval is 30-3600 seconds. Stopping automatic
+recruitment cancels queued recruitment messages but preserves queued reports.
+Auto recruitment does not start when its configured group size is already full.
+The configured global channel is used exactly; an unavailable channel is reported
+without silently posting to another channel or changing the saved selection.
+
+Reports and rejection whispers also use the paced chat queue, with each submitted
+line limited to 230 bytes. A queued status is not a delivery confirmation. Group
+reports require a party or raid; they never fall back to public Say. Manual report
+edits survive background updates for the same character. Reset report regenerates
+the text, and selecting a different character discards the previous draft.
+Report gem issues include inactive metas, missing buckles, and low-tier gems.
 
 Applicant capture is enabled by default and, by default, limited to an active
 advertiser or the ten minutes after a recruitment message is queued. The queue
@@ -66,9 +128,45 @@ holds up to 50 applicants in memory and clears when the UI reloads or the game
 exits. Pause listening or clear the queue from the applicant module. Whisper
 formatting codes are removed from the displayed text.
 
+Applicant realm suffixes remain intact. Roster events establish Joined/Left
+states through exact name matching, rather than matching system-message text.
+Invites require the correct party/raid permissions and available group capacity.
+An invite request is not proof that the applicant accepted.
+
 Class, specialization, role, and GearScore parsed from whispers are inferred
 from what applicants type. Use inspection to verify equipment and achievements.
 Invitations and raid group changes depend on your group permissions.
+
+## Raid group management
+
+Open Raid in the main menu, or use `/ins raid`, `/ins groups`, or `/ins roster`.
+The window stays 530 x 620. All eight groups and 40 player slots fit in two
+columns, with class colors, leader/assistant markers, and offline labels.
+Tooltips show full names, class, rank, online/dead state, zone, and raid role.
+The roster remains viewable for ordinary members and during combat.
+
+Select a member, then click a destination group header or empty slot to move
+them. A group holds five players; moving to a full group is disabled. To exchange
+two players, select the first, choose Swap, then click someone in another group.
+Swap works between full groups. Clear removes the selection; Cancel swap exits
+swap mode. Selecting roster members does not change the pinned inspection.
+
+Changes use SetRaidSubgroup and SwapRaidSubgroup, as in Blizzard's original
+3.3.5 raid UI. Both require raid leader/assistant permission here, and Inspector
+pauses changes during combat. Each operation resolves selected player GUIDs
+against the live roster again. Full exact roster names are used only for members
+whose raid unit has no GUID, such as an offline member on some server forks.
+
+Inspector submits one operation and waits for RAID_ROSTER_UPDATE to confirm
+membership. It displays the server roster, never a speculative arrangement.
+Further changes are disabled while a request is pending. A five-second timeout
+releases the controls with a message; no changes are retried automatically.
+Leaving the raid or a selected member's departure cancels the pending operation.
+Unsupported APIs, incomplete rosters, and denied requests show an explanation.
+The Report tab's group buttons and `/ins move` use the same checks.
+
+Native API reference: [Blizzard_RaidUI.lua, 3.3.5](https://github.com/tekkub/wow-ui-source/blob/3.3.5/AddOns/Blizzard_RaidUI/Blizzard_RaidUI.lua).
+Server acceptance, timing, and visuals still require testing in the actual client.
 
 ## Saved settings
 

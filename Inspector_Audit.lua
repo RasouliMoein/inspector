@@ -349,6 +349,29 @@ end
 -- AUDIT GEMS & SOCKETS FOR ONE ITEM
 -- Returns: totalSockets, socketedCount, missing, isFull, gemText, gems, missingBuckle, metaInactive, lowTierGems
 -- ============================================================
+function Inspector_GetSocketDisplay(itemLink, gemAudit)
+    local parsed = Inspector_ParseItemLink(itemLink)
+    local result = {}
+    if not parsed then return result end
+    local capacity = gemAudit and gemAudit.totalSockets or 0
+    local fields = { parsed.gem1, parsed.gem2, parsed.gem3, parsed.gem4 }
+    for i, id in ipairs(fields) do if id > 0 then capacity = math.max(capacity, i) end end
+    for i = 1, math.min(4, capacity) do
+        local display = { index = i, enchantID = fields[i], filled = fields[i] > 0 }
+        -- Gem fields contain enchantment IDs. GetItemGem returns the real item.
+        if display.filled and type(GetItemGem) == "function" then
+            local ok, name, link = pcall(GetItemGem, itemLink, i)
+            if ok and link then
+                display.link, display.name = link, name
+                local cachedName, _, quality, _, _, _, _, _, _, icon = GetItemInfo(link)
+                display.name, display.quality, display.icon = cachedName or name, quality, icon
+            end
+        end
+        result[i] = display
+    end
+    return result
+end
+
 function Inspector_AuditGems(itemLink, slotId, playerLevel)
     if not itemLink then
         return { totalSockets = 0, socketedCount = 0, missing = 0, isFull = true, gemText = "---", missingBuckle = false, metaInactive = false }
@@ -682,37 +705,6 @@ function Inspector_GetTalentSpec(unitToken)
     return nil, nil, 0
 end
 
--- ============================================================
--- CALCULATE PVP STATS & DERIVATIVES
--- At level 80 in 3.3.5a:
---   82.0 Resilience Rating = 1.0% Crit Reduction
---   82.0 Resilience Rating = 2.0% Crit Damage Reduction
---   82.0 Resilience Rating = 1.0% DoT/Drain Damage Reduction
--- ============================================================
-function Inspector_CalculatePvPStats(totalResil, pvpCount, equippedCount, totalBaseResil, totalGemResil)
-    totalResil = totalResil or 0
-    pvpCount = pvpCount or 0
-    equippedCount = equippedCount or 0
-
-    local critReduction     = (totalResil / 81.97495) * 1.0
-    local critDamageReduc   = (totalResil / 81.97495) * 2.0
-    local dotDamageReduc    = (totalResil / 81.97495) * 1.0
-    local pvpPercent        = (equippedCount > 0) and ((pvpCount / equippedCount) * 100) or 0
-
-    return {
-        totalResil          = totalResil,
-        totalBaseResil      = totalBaseResil or totalResil,
-        totalGemResil       = totalGemResil or 0,
-        pvpCount            = pvpCount,
-        equippedCount       = equippedCount,
-        pvpPercent          = pvpPercent,
-        critReduction       = critReduction,
-        critDamageReduc     = critDamageReduc,
-        dotDamageReduc      = dotDamageReduc,
-        drainDamageReduc    = dotDamageReduc,
-    }
-end
-
 -------------------------------------------------------------------------------
 -- Character raid achievements, using the original 3.3.5 comparison API.
 -- Metadata/local completion: GetAchievementInfo. Remote completion and dates:
@@ -730,8 +722,8 @@ Inspector_RaidMilestones = {
     { key = "icc", raid = "ICC", label = "Icecrown Citadel - full clear", detail = "Fall of the Lich King", critical = true, ids = { 4532, 4608 } },
     { key = "halion_hc", raid = "RS", label = "Heroic Halion", detail = "Ruby Sanctum / Heroic: The Twilight Destroyer", critical = true, ids = { 4818, 4816 } },
     { key = "halion", raid = "RS", label = "Halion", detail = "Ruby Sanctum / The Twilight Destroyer", critical = true, ids = { 4817, 4815 } },
-    { key = "togc", raid = "TOC", label = "Trial of the Grand Crusader - full clear", detail = "Call of the Grand Crusade", critical = true, ids = { 3918, 3812 } },
-    { key = "insanity", raid = "TOC", label = "A Tribute to Insanity", detail = "Trial of the Grand Crusader / 50 attempts remaining", critical = true, ids = { 3810, 3819 } },
+    { key = "togc", raid = "TOGC", label = "Trial of the Grand Crusader - full clear", detail = "Call of the Grand Crusade", critical = true, ids = { 3918, 3812 } },
+    { key = "insanity", raid = "TOGC", label = "A Tribute to Insanity", detail = "Trial of the Grand Crusader / 50 attempts remaining", critical = true, ids = { 3810, 3819 } },
     { key = "citadel", raid = "ICC", label = "Storming the Citadel", detail = "Icecrown Citadel / first four bosses", ids = { 4531, 4604 } },
     { key = "plague", raid = "ICC", label = "The Plagueworks", detail = "Icecrown Citadel / normal wing clear", ids = { 4528, 4605 } },
     { key = "crimson", raid = "ICC", label = "The Crimson Hall", detail = "Icecrown Citadel / normal wing clear", ids = { 4529, 4606 } },
@@ -746,6 +738,43 @@ Inspector_RaidMilestones = {
     { key = "yogg0", raid = "OTHER", label = "Yogg-Saron - no keepers", detail = "Ulduar / Alone in the Darkness", ids = { 3159, 3164 } },
     { key = "naxx", raid = "OTHER", label = "Naxxramas - full clear", detail = "The Fall of Naxxramas", ids = { 576, 577 } },
 }
+
+-- Statistic IDs from Achievement.dbc (3.3.5a): https://www.azerothcore.org/wiki/achievement
+Inspector_RaidStatistics = {}
+local function RaidStat(key, raid, label, normal10, normal25, heroic10, heroic25, critical)
+    local unit = label:find("completions", 1, true) and "clears" or (label:find("rescues", 1, true) and "rescues" or (label:find("victories", 1, true) and "wins" or "kills"))
+    local normalLabel = raid == "TOC" and ("ToC / " .. (key == "toc_clears" and "Full clears" or label)) or (label .. (heroic10 and " (N)" or ""))
+    table.insert(Inspector_RaidStatistics, { key = key, raid = raid, label = normalLabel, unit = unit, ids = { normal10, normal25 }, critical = critical })
+    if heroic10 then
+        local heroicRaid = raid == "TOC" and "TOGC" or raid
+        local heroicLabel = raid == "TOC" and ("ToGC / " .. (key == "toc_clears" and "Full clears" or label)) or (label .. " (HC)")
+        table.insert(Inspector_RaidStatistics, { key = key == "toc_clears" and "togc_clears" or (key .. "_hc"), raid = heroicRaid,
+            label = heroicLabel, unit = unit, ids = { heroic10, heroic25 }, critical = critical })
+    end
+end
+RaidStat("marrowgar", "ICC", "Lord Marrowgar", 4639, 4641, 4640, 4642)
+RaidStat("deathwhisper", "ICC", "Lady Deathwhisper", 4643, 4655, 4654, 4656)
+RaidStat("gunship", "ICC", "Gunship victories", 4644, 4660, 4659, 4661)
+RaidStat("saurfang", "ICC", "Deathbringer Saurfang", 4645, 4663, 4662, 4664)
+RaidStat("festergut", "ICC", "Festergut", 4646, 4666, 4665, 4667)
+RaidStat("rotface", "ICC", "Rotface", 4647, 4669, 4668, 4670)
+RaidStat("council", "ICC", "Blood Prince Council", 4648, 4672, 4671, 4673)
+RaidStat("dreamwalker", "ICC", "Valithria rescues", 4649, 4675, 4674, 4676)
+RaidStat("putricide", "ICC", "Professor Putricide", 4650, 4678, 4677, 4679)
+RaidStat("bloodqueen", "ICC", "Blood Queen Lana'thel", 4651, 4681, 4680, 4682)
+RaidStat("sindragosa", "ICC", "Sindragosa", 4652, 4683, 4684, 4685)
+RaidStat("lichking", "ICC", "Lich King", 4653, 4687, 4686, 4688, true)
+RaidStat("halion", "RS", "Halion", 4821, 4820, 4822, 4823, true)
+RaidStat("beasts", "TOC", "Northrend Beasts", 4028, 4031, 4030, 4029)
+RaidStat("jaraxxus", "TOC", "Lord Jaraxxus", 4032, 4034, 4033, 4035)
+RaidStat("champions", "TOC", "Faction Champions", 4036, 4038, 4037, 4039)
+RaidStat("valkyr", "TOC", "Val'kyr Twins", 4040, 4042, 4041, 4043)
+RaidStat("toc_clears", "TOC", "ToC completions", 4044, 4046, 4045, 4047, true)
+RaidStat("kelthuzad", "OTHER", "Kel'Thuzad", 1377, 1390)
+RaidStat("malygos", "OTHER", "Malygos", 1391, 1394)
+RaidStat("sartharion", "OTHER", "Sartharion", 1392, 1393)
+RaidStat("algalon", "OTHER", "Algalon", 2867, 2881)
+RaidStat("yogg", "OTHER", "Yogg-Saron", 2869, 2883)
 
 local cache = {}
 local pending
@@ -774,7 +803,7 @@ end
 
 local function NewSnapshot(guid, state, message)
     local snapshot = { guid = guid, state = state, message = message, timestamp = GetTime(),
-        items = {}, criticalDone = 0, criticalTotal = 0, criticalKnown = 0 }
+        items = {}, statistics = {}, criticalDone = 0, criticalTotal = 0, criticalKnown = 0 }
     for _, milestone in ipairs(Inspector_RaidMilestones) do
         if milestone.critical then snapshot.criticalTotal = snapshot.criticalTotal + #milestone.ids end
     end
@@ -847,6 +876,26 @@ local function Capture(guid, isSelf)
                 snapshot.criticalKnown = snapshot.criticalKnown + 1
                 if item.completed then snapshot.criticalDone = snapshot.criticalDone + 1 end
             end
+        end
+    end
+    -- Read statistics only inside the same owned comparison as achievements.
+    for _, stat in ipairs(Inspector_RaidStatistics) do
+        for _, id in ipairs(stat.ids) do
+            local item = { id = id, known = false }
+            local api
+            if isSelf then api = GetStatistic else api = GetComparisonStatistic end
+            if type(api) == "function" then
+                local ok, found, name = pcall(GetAchievementInfo, id)
+                if ok and found == id and name and name ~= "" then
+                    item.name = name
+                    local success, raw = pcall(api, id)
+                    local value
+                    if success and type(raw) == "string" then value = tonumber((raw:gsub("[,%s]", "")))
+                    elseif success and type(raw) == "number" then value = raw end
+                    if value and value >= 0 and value < math.huge and value == math.floor(value) then item.known, item.value = true, tostring(value) end
+                end
+            end
+            snapshot.statistics[id] = item
         end
     end
     if known == 0 then

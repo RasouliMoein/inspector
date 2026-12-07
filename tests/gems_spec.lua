@@ -143,4 +143,25 @@ test("whole gear audit does not flag a fully JC-gemmed Vengeful Noose", function
     assert(lowTier == 0 and data[6].gems.isFull)
 end)
 
+test("gem icons resolve item links rather than interpreting socket enchant IDs as items", function()
+    local originalInfo = GetItemInfo
+    GetItemGem = function(link, index)
+        assert(link == "item:50995:0:3733:3733:0:0:0:0:80")
+        return "Actual gem", "item:99001:0:0:0:0:0:0:0"
+    end
+    GetItemInfo = function(link)
+        assert(link:find("item:99001:", 1, true))
+        return "Actual gem", link, 4, 80, 80, "Gem", "Red", 1, "", "GemIcon"
+    end
+    local slots = Inspector_GetSocketDisplay("item:50995:0:3733:3733:0:0:0:0:80", { totalSockets = 3 })
+    assert(#slots == 3 and slots[1].enchantID == 3733 and slots[1].link:find("99001", 1, true))
+    assert(slots[1].icon == "GemIcon" and slots[2].filled and not slots[3].filled)
+    GetItemInfo, GetItemGem = originalInfo, nil
+end)
+test("socket display preserves empty positions and distinguishes uncached from empty gems", function()
+    local slots = Inspector_GetSocketDisplay("item:50995:0::3733:3733:0:0:0:80", { totalSockets = 3 })
+    assert(#slots == 3 and not slots[1].filled and slots[2].filled and slots[3].filled)
+    assert(slots[2].icon == nil and slots[2].link == nil)
+end)
+
 print("All " .. count .. " gem audit scenarios passed")

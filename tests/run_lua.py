@@ -1,6 +1,6 @@
-"""Check TOC Lua syntax and run the inspect regression scenarios.
+"""Check TOC Lua syntax and run all addon regression suites.
 
-Usage: python tests/run_lua.py --library /path/to/lua54.dll
+Usage: python tests/run_lua.py --library /path/to/lua51.dll
 The Lua scenarios can also run directly: lua tests/inspect_session_spec.lua
 """
 
@@ -45,7 +45,7 @@ def main():
         lua.luaL_openlibs(state)
         files = [line.strip().replace("\\", "/") for line in Path("Inspector.toc").read_text().splitlines()
                  if line.strip() and not line.startswith("#")]
-        suites = ["tests/startup_spec.lua", "tests/inspect_session_spec.lua", "tests/achievements_spec.lua", "tests/gems_spec.lua", "tests/ui_spec.lua"]
+        suites = ["tests/startup_spec.lua", "tests/inspect_session_spec.lua", "tests/achievements_spec.lua", "tests/gems_spec.lua", "tests/pvp_spec.lua", "tests/tier_recruitment_spec.lua", "tests/raid_spec.lua", "tests/operations_spec.lua", "tests/ui_spec.lua"]
         for name in files + suites:
             status = load(state, os.fsencode(name), None) if load.__name__ == "luaL_loadfilex" else load(state, os.fsencode(name))
             if status:

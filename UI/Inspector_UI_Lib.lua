@@ -19,7 +19,6 @@ local C = {
     BORDER_BASE  = { r = 0.263, g = 0.251, b = 0.294, a = 1.00 },
     BORDER_FOCUS = { r = 0.686, g = 0.529, b = 1.000, a = 1.00 },
     ACCENT       = { r = 0.957, g = 0.827, b = 0.369, a = 1.00 },
-    ACCENT_DIM   = { r = 0.659, g = 0.557, b = 0.286, a = 1.00 },
     PURPLE       = { r = 0.686, g = 0.529, b = 1.000, a = 1.00 },
     TEXT_PRIMARY = { r = 0.949, g = 0.941, b = 0.965, a = 1.00 },
     TEXT_SEC     = { r = 0.733, g = 0.714, b = 0.773, a = 1.00 },
@@ -33,6 +32,33 @@ Inspector_UI.C = C
 
 local function UC(col) return col.r, col.g, col.b, col.a end
 Inspector_UI.UC = UC
+local classCoords = {
+    WARRIOR = { 0, .25, 0, .25 }, MAGE = { .25, .5, 0, .25 }, ROGUE = { .5, .75, 0, .25 }, DRUID = { .75, 1, 0, .25 },
+    HUNTER = { 0, .25, .25, .5 }, SHAMAN = { .25, .5, .25, .5 }, PRIEST = { .5, .75, .25, .5 }, WARLOCK = { .75, 1, .25, .5 },
+    PALADIN = { 0, .25, .5, .75 }, DEATHKNIGHT = { .25, .5, .5, .75 },
+}
+function Inspector_UI_SetClassIcon(texture, class)
+    local coords = classCoords[class]
+    texture:SetTexture(coords and "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes" or "Interface\\Icons\\INV_Misc_QuestionMark")
+    if coords then texture:SetTexCoord(unpack(coords)) else texture:SetTexCoord(0, 1, 0, 1) end
+end
+local readableClassColors = {}
+local function Luminance(color)
+    local function Linear(value) return value <= .04045 and value / 12.92 or ((value + .055) / 1.055) ^ 2.4 end
+    return .2126 * Linear(color.r) + .7152 * Linear(color.g) + .0722 * Linear(color.b)
+end
+function Inspector_UI_GetClassColor(class)
+    if not class or not Inspector_ClassColors[class] then return C.TEXT_PRIMARY end
+    if readableClassColors[class] then return readableClassColors[class] end
+    local source = Inspector_ClassColors[class]
+    local background = math.max(Luminance(C.BG_CARD), Luminance(C.BG_HOVER), Luminance(C.BG_SELECTED))
+    for step = 0, 10 do
+        local blend = step / 10
+        local color = { r = source.r + (1 - source.r) * blend, g = source.g + (1 - source.g) * blend, b = source.b + (1 - source.b) * blend }
+        if (Luminance(color) + .05) / (background + .05) >= 4.5 then readableClassColors[class] = color; return color end
+    end
+    return C.TEXT_PRIMARY
+end
 
 -- Use the client's built-in sans-serif font; no font addon is required.
 function Inspector_UI_MakeText(parent, name, layer, template)
@@ -90,6 +116,10 @@ end
 -- INTERNAL HELPERS
 -- ============================================================
 local SOLID_TEX = "Interface\\Buttons\\WHITE8X8"
+local openDropdown
+local function CloseDropdown(except)
+    if openDropdown and openDropdown ~= except then openDropdown:CloseMenu() end
+end
 
 local function ApplyCardBackdrop(frame, bgCol, borderCol)
     local bg = bgCol or C.BG_CARD
@@ -103,57 +133,6 @@ local function ApplyCardBackdrop(frame, bgCol, borderCol)
 end
 Inspector_UI.ApplyBackdrop = ApplyCardBackdrop
 
-local function MakeAccentLine(parent, h)
-    local line = parent:CreateTexture(nil, "OVERLAY")
-    line:SetTexture(UC(C.ACCENT))
-    line:SetSize(2, h or 20)
-    line:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -1)
-    return line
-end
-Inspector_UI.MakeAccentLine = MakeAccentLine
-
--- ============================================================
--- SECTION HEADER  | Label
--- ============================================================
-function Inspector_UI_MakeSectionHeader(parent, opts)
-    opts = opts or {}
-    local bar = parent:CreateTexture(nil, "ARTWORK")
-    bar:SetTexture(UC(C.PURPLE))
-    bar:SetSize(2, 13)
-    bar:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.x or 10, opts.y or -10)
-    local fs = Inspector_UI_MakeText(parent, nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("LEFT", bar, "RIGHT", 6, 0)
-    fs:SetTextColor(UC(C.TEXT_PRIMARY))
-    fs:SetText(opts.label or "")
-    return bar, fs
-end
-
--- ============================================================
--- DIVIDER
--- ============================================================
-function Inspector_UI_MakeDivider(parent, opts)
-    opts = opts or {}
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetTexture(UC(C.BORDER_BASE))
-    line:SetHeight(1)
-    if opts.x and opts.y then
-        line:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.x, opts.y)
-        if opts.w then
-            line:SetWidth(opts.w)
-        else
-            line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -(opts.rightPad or opts.x), opts.y)
-        end
-    end
-    local label = nil
-    if opts.label and opts.label ~= "" then
-        label = Inspector_UI_MakeText(parent, nil, "OVERLAY", "GameFontNormalSmall")
-        label:SetPoint("LEFT", line, "LEFT", 4, 0)
-        label:SetTextColor(UC(C.TEXT_MUTED))
-        label:SetText(opts.label)
-    end
-    return line, label
-end
-
 function Inspector_UI_SetBorder(widget, r, g, b, a)
     if not widget then return end
     if widget.SetBackdropBorderColor then
@@ -163,7 +142,6 @@ function Inspector_UI_SetBorder(widget, r, g, b, a)
         widget.backdrop:SetBackdropBorderColor(r, g, b, a)
     end
 end
-Inspector_UI.SetBorder = Inspector_UI_SetBorder
 
 -- ============================================================
 -- CARD PANEL
@@ -181,11 +159,6 @@ function Inspector_UI_MakeCard(parent, opts)
     if opts.skinPanel then
         Inspector_UI_Skin(frame, "panel")
     end
-    if opts.accentLeft then
-        local h = opts.h or 60
-        frame.accentLine = MakeAccentLine(frame, h - 2)
-        frame.accentLine:Hide()
-    end
     if opts.title then
         local fs = Inspector_UI_MakeText(frame, nil, "OVERLAY", "GameFontNormalSmall")
         fs:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -7)
@@ -194,82 +167,6 @@ function Inspector_UI_MakeCard(parent, opts)
         frame.titleFS = fs
     end
     return frame
-end
-
--- ============================================================
--- METRIC CARD
--- ============================================================
-function Inspector_UI_MakeMetricCard(parent, opts)
-    opts = opts or {}
-    local card = Inspector_UI_MakeCard(parent, {
-        name = opts.name, x = opts.x, y = opts.y,
-        w = opts.w, h = opts.h or 50, accentLeft = true,
-        frameType = "Button",
-    })
-    card:EnableMouse(true)
-    card:RegisterForClicks("AnyUp")
-
-    local labelFS = Inspector_UI_MakeText(card, nil, "OVERLAY", "GameFontNormalSmall")
-    labelFS:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -7)
-    labelFS:SetTextColor(UC(C.TEXT_SEC))
-    labelFS:SetText(opts.label and string.upper(opts.label) or "")
-    card.labelFS = labelFS
-
-    local valFS = Inspector_UI_MakeText(card, nil, "OVERLAY", "GameFontNormalLarge")
-    valFS:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -22)
-    valFS:SetTextColor(UC(C.TEXT_MUTED))
-    valFS:SetText("---")
-    card.valFS = valFS
-
-    local subFS = Inspector_UI_MakeText(card, nil, "OVERLAY", "GameFontHighlightSmall")
-    subFS:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 7)
-    subFS:SetWidth((opts.w or 207) - 24)
-    subFS:SetJustifyH("LEFT")
-    subFS:SetWordWrap(false)
-    subFS:SetTextColor(UC(C.TEXT_MUTED))
-    subFS:SetText(opts.subLabel or "")
-    card.subFS = subFS
-
-    card:SetScript("OnEnter", function(self)
-        Inspector_UI_SetBorder(self, UC(C.ACCENT_DIM))
-        if opts.tooltip then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:ClearLines()
-            GameTooltip:AddLine(opts.label or "", 1, 0.82, 0)
-            if type(opts.tooltip) == "table" then
-                for _, ln in ipairs(opts.tooltip) do GameTooltip:AddLine(ln, 0.9, 0.9, 0.9) end
-            else
-                GameTooltip:AddLine(tostring(opts.tooltip), 0.9, 0.9, 0.9)
-            end
-            if opts.onClick then
-                GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("Click to view details.", UC(C.PURPLE))
-            end
-            GameTooltip:Show()
-        end
-    end)
-    card:SetScript("OnLeave", function(self)
-        Inspector_UI_SetBorder(self, UC(C.BORDER_BASE))
-        GameTooltip:Hide()
-    end)
-    if opts.onClick then card:SetScript("OnClick", opts.onClick) end
-
-    function card:SetCardValue(text, active, col, subText)
-        self.valFS:SetText(text or "---")
-        if col then
-            self.valFS:SetTextColor(UC(col))
-        else
-            self.valFS:SetTextColor(UC(C.TEXT_PRIMARY))
-        end
-        if self.subFS and subText then
-            self.subFS:SetText(subText)
-        end
-        if self.accentLine then
-            if active then self.accentLine:Show() else self.accentLine:Hide() end
-        end
-    end
-
-    return card
 end
 
 -- ============================================================
@@ -308,6 +205,7 @@ function Inspector_UI_MakeButton(parent, opts)
             if self.variant ~= "primary" then bg = C.BG_HOVER end
         end
         if self.pressed then bg, fg = C.BG_SELECTED, C.TEXT_PRIMARY end
+        if self.labelColor then fg = self.labelColor end
         if self:IsEnabled() == 0 or self:IsEnabled() == false then
             bg, bd, fg = C.BG_INPUT, C.BORDER_BASE, C.TEXT_MUTED
         end
@@ -317,6 +215,7 @@ function Inspector_UI_MakeButton(parent, opts)
     end
     function btn:SetSelected(selected) self.selected = selected == true; Paint(self) end
     function btn:SetVariant(variant) self.variant = variant; Paint(self) end
+    function btn:SetLabelColor(color) self.labelColor = color; Paint(self) end
     local enable, disable = btn.Enable, btn.Disable
     function btn:Enable() enable(self); Paint(self) end
     function btn:Disable() disable(self); self.pressed = false; Paint(self) end
@@ -325,6 +224,7 @@ function Inspector_UI_MakeButton(parent, opts)
     Paint(btn)
     if opts.onClick then
         btn:SetScript("OnClick", function(self, button, down)
+            CloseDropdown(self)
             PlaySound("igMainMenuOption")
             opts.onClick(self, button, down)
         end)
@@ -374,7 +274,7 @@ function Inspector_UI_MakeEditBox(parent, opts)
     eb:SetScript("OnEnterPressed",  function(self)
         if opts.onEnter then opts.onEnter(self) else self:ClearFocus() end
     end)
-    eb:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(UC(C.BORDER_FOCUS)) end)
+    eb:SetScript("OnEditFocusGained", function(self) CloseDropdown(); self:SetBackdropBorderColor(UC(C.BORDER_FOCUS)) end)
     eb:SetScript("OnEditFocusLost",   function(self) self:SetBackdropBorderColor(UC(C.BORDER_BASE)) end)
     if opts.onChanged then eb:SetScript("OnTextChanged", opts.onChanged) end
     if not opts.multiLine then
@@ -594,6 +494,7 @@ function Inspector_UI_MakeCheckBox(parent, opts)
 
     -- OnClick handler
     cb:SetScript("OnClick", function(self)
+        CloseDropdown()
         local newState = not self.checked
         self:SetChecked(newState)
         if newState then
@@ -643,14 +544,14 @@ Inspector_UI.MakeCheckBox = Inspector_UI_MakeCheckBox
 -- ============================================================
 -- SCROLL FRAME
 -- ============================================================
-Inspector_UI.SHELL_W   = 1060
-Inspector_UI.SHELL_H   = 718
-Inspector_UI.TITLE_H   = 48
-Inspector_UI.NAV_W     = 160
-Inspector_UI.PADDING   = 12
-Inspector_UI.FOOTER_H  = 28
-Inspector_UI.CONTENT_W = 875
-Inspector_UI.CONTENT_H = 618
+Inspector_UI.SHELL_W   = 530
+Inspector_UI.SHELL_H   = 620
+Inspector_UI.TITLE_H   = 36
+Inspector_UI.NAV_W     = 0
+Inspector_UI.PADDING   = 10
+Inspector_UI.FOOTER_H  = 24
+Inspector_UI.CONTENT_W = 510
+Inspector_UI.CONTENT_H = 504
 
 function Inspector_UI_MakeScrollFrame(parent, opts)
     opts = opts or {}
@@ -706,9 +607,56 @@ local function FmtColor(col, text)
 end
 
 function Inspector_UI_AccentStr(text)   return FmtColor(C.ACCENT, text) end
-function Inspector_UI_PurpleStr(text)   return FmtColor(C.PURPLE, text) end
 function Inspector_UI_DangerStr(text)   return FmtColor(C.DANGER, text) end
-function Inspector_UI_PositiveStr(text) return FmtColor(C.POSITIVE, text) end
-function Inspector_UI_WarningStr(text)  return FmtColor(C.WARNING, text) end
 function Inspector_UI_MutedStr(text)    return FmtColor(C.TEXT_MUTED, text) end
-function Inspector_UI_SecStr(text)      return FmtColor(C.TEXT_SEC, text) end
+
+-- Native dropdowns shared by raid filters and recruitment. Menus are local to
+-- the addon window, close on another control, and never require a scroll panel.
+function Inspector_UI_MakeDropdown(parent, opts)
+    local control
+    control = Inspector_UI_MakeButton(parent, { name = opts.name, x = opts.x, y = opts.y, w = opts.w,
+        h = opts.h or 26, text = opts.text or "Choose...", onClick = function()
+            if openDropdown == control then control:CloseMenu() else control:OpenMenu() end
+        end })
+    control.label:SetJustifyH("LEFT")
+    control.label:SetPoint("RIGHT", control, "RIGHT", -22, 0)
+    local arrow = Inspector_UI_MakeText(control, nil, "OVERLAY", "GameFontNormalSmall")
+    arrow:SetPoint("RIGHT", control, "RIGHT", -7, 0); arrow:SetText("v"); arrow:SetTextColor(UC(C.TEXT_SEC))
+    local menu = CreateFrame("Frame", opts.name and (opts.name .. "Menu"), control)
+    menu:SetWidth(opts.menuWidth or opts.w)
+    menu:SetPoint("TOPLEFT", control, "BOTTOMLEFT", 0, -3)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG"); menu:SetFrameLevel(control:GetFrameLevel() + 40)
+    Inspector_UI.ApplyBackdrop(menu, C.BG_CARD, C.PURPLE); menu:Hide()
+    control.menu, control.items = menu, {}
+    function control:CloseMenu() menu:Hide(); if openDropdown == self then openDropdown = nil end end
+    function control:SetValue(value)
+        self.value = value
+        for i, option in ipairs(self.options or {}) do
+            self.items[i]:SetSelected(option.value == value)
+            if option.value == value then self:SetText(option.label) end
+        end
+    end
+    function control:SetOptions(options)
+        self.options = options
+        for _, item in ipairs(self.items) do item:Hide() end
+        menu:SetHeight(#options * 24 + 8)
+        for i, option in ipairs(options) do
+            if not self.items[i] then
+                self.items[i] = Inspector_UI_MakeButton(menu, { name = opts.name and (opts.name .. "Option_" .. i),
+                    x = 4, y = -4 - (i - 1) * 24, w = menu:GetWidth() - 8, h = 23,
+                    onClick = function(self)
+                        local chosen = self.option
+                        control:CloseMenu(); control:SetValue(chosen.value)
+                        if opts.onChanged then opts.onChanged(chosen.value) end
+                    end })
+                self.items[i].label:SetJustifyH("LEFT")
+            end
+            local item = self.items[i]; item.option = option; item:SetText(option.label); item:Show()
+        end
+        self:SetValue(self.value)
+    end
+    function control:OpenMenu() CloseDropdown(self); openDropdown = self; menu:Show() end
+    control:SetScript("OnHide", function() control:CloseMenu() end)
+    control:SetOptions(opts.options or {}); control:SetValue(opts.value)
+    return control
+end

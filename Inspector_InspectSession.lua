@@ -1,3 +1,0 @@
--- Compatibility placeholder for game sessions with a cached TOC file list.
--- Session initialization now lives in Inspector_Hook.lua, before its callbacks
--- are installed. This file is intentionally not required by the current TOC.

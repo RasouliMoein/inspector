@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: |cfff4d35e[Inspector Suite]|r
-## Notes: Raid master toolkit - Player Inspector, Gear Audit, Raid Achievements, Raid Advertiser, Group Management
-## Version: 1.1.1
+## Notes: Raid master toolkit - Player Inspector, Gear Audit, Tier Sets, Raid Experience, Raid Advertiser, Group Management
+## Version: 1.3.0
 ## Author: Renor
 ## SavedVariables: InspectorDB
 ## OptionalDeps: GearScoreLite, GearScore
@@ -10,11 +10,13 @@
 
 # Backend (logic only, no UI)
 Inspector_Constants.lua
+Inspector_Tier.lua
 Inspector_GearScore.lua
 Inspector_PvP.lua
 Inspector_Audit.lua
 Inspector_Advertiser.lua
 Inspector_Applicants.lua
+Inspector_Raid.lua
 Inspector_Hook.lua
 Inspector_Core.lua
 
@@ -24,4 +26,5 @@ UI\Inspector_UI_Shell.lua
 UI\Inspector_UI_Inspector.lua
 UI\Inspector_UI_Advertiser.lua
 UI\Inspector_UI_Applicants.lua
+UI\Inspector_UI_Raid.lua
 UI\Inspector_UI_Settings.lua

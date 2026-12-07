@@ -421,7 +421,6 @@ function Inspector_Applicants_Add(sender, rawMsg)
         local app = table.remove(InspectorApplicantQueue, existingIndex)
         app.rawMsg      = rawMsg
         app.time        = now
-        app.timeStr     = date("%H:%M")
         app.repeatCount = (app.repeatCount or 1) + 1
         if detectedClass then app.class = detectedClass end
         if detectedSpec  then app.spec = detectedSpec end
@@ -439,7 +438,6 @@ function Inspector_Applicants_Add(sender, rawMsg)
             name        = sender,
             rawMsg      = rawMsg,
             time        = now,
-            timeStr     = date("%H:%M"),
             class       = detectedClass,
             spec        = detectedSpec,
             offSpec     = detectedOS,
@@ -513,15 +511,37 @@ local function TryApplicantInspect(name, unit)
     return true
 end
 
+local function ApplicantUnitNames(unit)
+    local name, realm = UnitName(unit)
+    if not name then return end
+    if name:find("-", 1, true) then return name end
+    local localRealm = GetRealmName and GetRealmName()
+    if localRealm then localRealm = localRealm:gsub("%s+", "") end
+    if realm and realm ~= "" then realm = realm:gsub("%s+", "") else realm = localRealm end
+    local full = realm and (name .. "-" .. realm) or name
+    return full, (not realm or realm == localRealm) and name or nil
+end
+local function UnitMatchesApplicant(unit, name)
+    local full, short = ApplicantUnitNames(unit)
+    return name == full or name == short
+end
+
 function Inspector_Applicants_Invite(name)
-    if not name or name == "" then return end
-    if GetNumRaidMembers() > 0 and not (IsRaidLeader() or IsRaidOfficer()) then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff3322[Inspector]|r Cannot invite: you are not Raid Leader or Assistant.|r")
-        return
+    if not name or name == "" then return false end
+    if (GetNumRaidMembers() > 0 and not (IsRaidLeader() or IsRaidOfficer()))
+        or (GetNumPartyMembers() > 0 and GetNumRaidMembers() == 0 and not IsPartyLeader()) then
+        Inspector_SetStatus("You need group leader or raid assistant permission to invite."); return false
     end
-    InviteUnit(name)
+    if GetNumRaidMembers() >= 40 then Inspector_SetStatus("The raid is full."); return false end
+    if GetNumRaidMembers() == 0 and GetNumPartyMembers() >= 4 then
+        Inspector_SetStatus("The party is full. Convert it to a raid before inviting more players."); return false
+    end
+    if UnitMatchesApplicant("player", name) then return false end
+    local ok, result = pcall(InviteUnit, name)
+    if not ok or result == false then Inspector_SetStatus("The client did not accept the invite request."); return false end
     Inspector_Applicants_SetStatus(name, "INVITED")
-    DEFAULT_CHAT_FRAME:AddMessage(string.format("|cfff4d35e[Inspector]|r Invited |cffffffff%s|r to group.", name))
+    Inspector_SetStatus("Invite requested for " .. name .. ".")
+    return true
 end
 
 function Inspector_Applicants_Decline(name)
@@ -532,7 +552,9 @@ end
 function Inspector_Applicants_Whisper(name, templateText)
     if not name or name == "" then return end
     if templateText and templateText ~= "" then
-        SendChatMessage(templateText, "WHISPER", nil, name)
+        local ok, reason = Inspector_SafeSendChatMessage(templateText, "WHISPER", name)
+        if not ok then Inspector_SetStatus(reason) end
+        return ok
     else
         ChatFrame_OpenChat("/w " .. name .. " ")
     end
@@ -549,21 +571,21 @@ function Inspector_Applicants_Inspect(name)
     end
 
     -- 1. Check if applicant is player self
-    if name == UnitName("player") then
+    if UnitMatchesApplicant("player", name) then
         Inspector_Shell_ActivateModule("inspector")
         TryApplicantInspect(name, "player")
         return
     end
 
     -- 2. Check if target is already currently selected
-    if UnitExists("target") and UnitName("target") == name then
+    if UnitExists("target") and UnitMatchesApplicant("target", name) then
         Inspector_Shell_ActivateModule("inspector")
         TryApplicantInspect(name, "target")
         return
     end
 
-    -- 3. Check if applicant is mouseover or focus
-    if UnitExists("focus") and UnitName("focus") == name then
+    -- 3. Check an explicitly matching focus. Mouseovers never choose a player.
+    if UnitExists("focus") and UnitMatchesApplicant("focus", name) then
         Inspector_Shell_ActivateModule("inspector")
         TryApplicantInspect(name, "focus")
         return
@@ -573,7 +595,7 @@ function Inspector_Applicants_Inspect(name)
     local numRaid = GetNumRaidMembers()
     for i = 1, numRaid do
         local u = "raid" .. i
-        if UnitName(u) == name then
+        if UnitMatchesApplicant(u, name) then
             Inspector_Shell_ActivateModule("inspector")
             TryApplicantInspect(name, u)
             return
@@ -583,7 +605,7 @@ function Inspector_Applicants_Inspect(name)
     local numParty = GetNumPartyMembers()
     for i = 1, numParty do
         local u = "party" .. i
-        if UnitName(u) == name then
+        if UnitMatchesApplicant(u, name) then
             Inspector_Shell_ActivateModule("inspector")
             TryApplicantInspect(name, u)
             return
@@ -595,12 +617,12 @@ function Inspector_Applicants_Inspect(name)
         if TargetByName then
             pcall(TargetByName, name, true)
         end
-        if not (UnitExists("target") and UnitName("target") == name) and TargetUnit then
+        if not (UnitExists("target") and UnitMatchesApplicant("target", name)) and TargetUnit then
             pcall(TargetUnit, name)
         end
     end
 
-    if UnitExists("target") and UnitName("target") == name then
+    if UnitExists("target") and UnitMatchesApplicant("target", name) then
         Inspector_Shell_ActivateModule("inspector")
         TryApplicantInspect(name, "target")
     else
@@ -613,7 +635,6 @@ end
 -- ============================================================
 local appEventFrame = CreateFrame("Frame", "InspectorApplicantEventFrame")
 appEventFrame:RegisterEvent("CHAT_MSG_WHISPER")
-appEventFrame:RegisterEvent("CHAT_MSG_SYSTEM")
 appEventFrame:RegisterEvent("PARTY_MEMBERS_CHANGED")
 appEventFrame:RegisterEvent("RAID_ROSTER_UPDATE")
 
@@ -621,50 +642,27 @@ appEventFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "CHAT_MSG_WHISPER" then
         local msg, sender = ...
         if sender and msg then
-            -- Normalize realm suffixes on servers that include them in chat events.
-            local cleanName = string.match(sender, "^([^-]+)") or sender
-            Inspector_Applicants_Add(cleanName, msg)
-        end
-
-    elseif event == "CHAT_MSG_SYSTEM" then
-        local msg = ...
-        if msg then
-            -- Check for "<Player> has joined the raid group." / "joins the party."
-            for _, app in ipairs(InspectorApplicantQueue) do
-                if string.find(msg, app.name, 1, true)
-                    and (string.find(msg, "joined", 1, true) or string.find(msg, "joins", 1, true)) then
-                    app.status = "JOINED"
-                    UpdateNavBadge()
-                    if Inspector_Applicants_RefreshUI then Inspector_Applicants_RefreshUI() end
-                end
-            end
+            Inspector_Applicants_Add(sender, msg)
         end
 
     elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then
-        -- Check if any pending or invited applicants are now in group
         local updated = false
-        local numRaid = GetNumRaidMembers()
-        local numParty = GetNumPartyMembers()
-
+        local members = {}
+        local count = GetNumRaidMembers()
+        local prefix = count > 0 and "raid" or "party"
+        if count == 0 then count = GetNumPartyMembers() end
+        for i = 1, count do
+            local full, short = ApplicantUnitNames(prefix .. i)
+            if full then members[full] = true end
+            if short then members[short] = true end
+        end
         for _, app in ipairs(InspectorApplicantQueue) do
-            if app.status == "INVITED" or app.status == "NEW" then
-                local inGroup = false
-                if numRaid > 0 then
-                    for i = 1, numRaid do
-                        if UnitName("raid"..i) == app.name then inGroup = true; break end
-                    end
-                elseif numParty > 0 then
-                    for i = 1, numParty do
-                        if UnitName("party"..i) == app.name then inGroup = true; break end
-                    end
-                end
-                if inGroup then
-                    app.status = "JOINED"
-                    updated = true
-                end
+            if members[app.name] and app.status ~= "JOINED" then
+                app.status = "JOINED"; updated = true
+            elseif not members[app.name] and app.status == "JOINED" then
+                app.status = "LEFT"; updated = true
             end
         end
-
         if updated then
             UpdateNavBadge()
             if Inspector_Applicants_RefreshUI then Inspector_Applicants_RefreshUI() end

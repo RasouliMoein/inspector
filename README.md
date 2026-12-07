@@ -6,14 +6,55 @@ A raid leader's toolkit for **World of Warcraft: Wrath of the Lich King 3.3.5a**
 Check equipment and raid achievements, prepare recruitment messages, and manage
 applicants from one in-game window.
 
-**Version:** 1.1.1 · **Client interface:** 30300 · **Author:** Renor
+**Version:** 1.3.0 · **Client interface:** 30300 · **Author:** Renor
 
 [Installation](#installation) · [Quick start](#quick-start) ·
 [Commands](#commands) · [Troubleshooting](#troubleshooting) ·
 [Contributing](CONTRIBUTING.md)
 
+## Changes in 1.3.0
+
+- Gear rows show socketed gem icons with individual item tooltips, empty sockets,
+  and an enchant icon with visible effect text and its own tooltip. Uncached gems
+  update when item data arrives. Enchants use a shared engraving icon.
+- Tier 9 and Tier 10 have dedicated cards above the inspection tabs, showing
+  equipped totals, matching sets, and active 2-piece/4-piece thresholds.
+- Normal ToC and heroic ToGC have separate experience filters and completion
+  statistics, with explicit raid names in boss rows and recruitment choices.
+- Recruitment now has Compose and Options & templates pages. Choose raid,
+  size, difficulty, roles, and classes together, with optional spec refinements.
+  The editable announcement and send controls stay visible on both pages.
+- Shared dropdowns and readable class colors improve navigation throughout the
+  addon. Applicant and raid rows also show class icons.
+
+## Changes in 1.2.2
+
+- The default Experience overview combines milestone status, boss kills, and
+  earned dates in the same rows and fits without scrolling.
+- Reports preserve manual edits for the selected character. Reset report restores
+  generated text. Meta gems, belt buckles, and low-tier gems appear in reports.
+- Reports and recruitment messages share a paced chat queue. Group reports require
+  a party/raid, and stopping automatic recruitment cancels its pending messages.
+- Recruitment retains the chosen channel and reports when it is not joined.
+  Class details include Frost Mage, Beast Mastery, Subtlety, and Blood DPS.
+- Applicant names retain realm suffixes, and membership follows the actual roster.
+  Party invite permissions, full groups, and rejected invites are checked.
+- Blizzard options save reliably; older or edited settings are normalized while
+  preserving intentionally cleared choices. Removed obsolete UI/PvP code.
+
 ## Features
 
+- **Compact interface** - A 530 x 620 window with horizontal navigation. All
+  17 audited equipment slots fit without scrolling. Recruitment uses Compose
+  and Options & templates pages with a persistent preview and send controls.
+- **Tier set tracking** - Inspection shows equipped T9/T10 counts and matching
+  2-piece/4-piece thresholds in separate T9 and T10 cards. Hover for individual sets. Both
+  T9 factions and all upgrade ranks are included; mixed spec sets stay separate.
+- **Class-only recruitment** - Click Mage, Hunter, or any other class for any
+  spec; refine the selected class with the spec buttons below. Role counts remain independent.
+- **Combined raid experience** - Achievements and recorded boss kills share the
+  Experience tab. Switch 10/25-player records; normal and heroic rows stay distinct.
+  Unavailable statistics remain labeled unavailable.
 - **Player inspection** — Equipment, average item level, talent specialization,
   a paperdoll view, and optional GearScore integration. Results stay pinned to
   the selected player while you move your mouse over others.
@@ -27,6 +68,11 @@ applicants from one in-game window.
   once or run a timed broadcast with an optional stop when the group is full.
 - **Applicant queue** — Capture recruitment whispers, infer class, role, and
   reported GearScore, then inspect, invite, reply, or decline from the queue.
+- **Raid group manager** - Open the Raid tab or `/ins raid` to see all eight
+  groups and up to 40 members without scrolling. Select a member, then a group
+  header or empty slot to move them. Select Swap, then another member to exchange
+  players between groups, including full groups. Requires raid leader/assistant;
+  changes pause during combat and wait for server roster confirmation.
 - **Raid tools** — Share inspection reports and move the inspected player
   between raid groups when you have the required group permissions.
 
@@ -68,13 +114,16 @@ Item levels, gear audits, raid achievements, and recruitment tools remain usable
 1. **Inspect a player:** target someone nearby and enter `/ins target`, or open
    `/ins` and choose **Inspect Target**. Use **Inspect Self** to check your own gear.
 2. **Review their gear:** open the audit to see equipment issues, then check
-   **Raid Achievements** for the character's raid milestones.
-3. **Prepare recruitment:** open `/ins ad`, choose a raid preset, set your
-   requirements and reserves, and select the channels you have joined. Review
-   the preview, then broadcast once or start the timer.
+   **Experience** for the character's raid milestones.
+3. **Prepare recruitment:** open `/ins ad`, choose raid, size, difficulty, and
+   wanted roles/classes on Compose. Choose channels and reserves under Options
+   & templates. Review the preview, then send once or start automatic broadcasts.
 4. **Handle replies:** open `/ins queue` to review applicants and use their
    inspect, invite, and whisper actions. Applicants must be available nearby
    to inspect their equipment.
+
+Use `/reload` to load updated source files. When upgrading from a version before
+1.2.1, restart the game client once to load tier data and raid management modules.
 
 The minimap button also opens the interface. Settings control window behavior,
 report contents, and other preferences.
@@ -97,6 +146,7 @@ Both `/ins` and `/inspector` accept the following commands.
 | `/ins report` | Open the report dialog |
 | `/ins report whisper` | Whisper a report to the inspected player |
 | `/ins report raid` | Send a report to your raid or party |
+| `/ins raid` | Open the raid group manager |
 | `/ins move <1-8>` | Move the inspected player to a raid group |
 | `/ins config` | Open settings |
 | `/ins minimap` | Toggle the minimap button |

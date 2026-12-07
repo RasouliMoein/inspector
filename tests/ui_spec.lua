@@ -182,6 +182,9 @@ function GetAchievementComparisonInfo(id)
     return raidCompletions[id] or false, 10, 20, 26
 end
 
+-- Interface options are registered before ADDON_LOADED initializes the DB.
+function InterfaceOptions_AddCategory(panel) assert(panel.name == "Inspector") end
+
 for line in io.lines("Inspector.toc") do
     local path = line:match("^%s*(.-)%s*$")
     if path ~= "" and path:sub(1, 1) ~= "#" then dofile((path:gsub("\\", "/"))) end
@@ -193,11 +196,28 @@ assert(#messages == 0, table.concat(messages, "\n"))
 assert(InspectorNavBtn_inspector.label:GetText() == "Inspect")
 assert(InspectorModuleInspector:IsShown() and not InspectorBtnRefresh.enabled)
 assert(not InspectorBtnReport.enabled and InspectorBtnTarget.enabled and InspectorBtnSelf.enabled)
-assert(InspectorAchievementFilter_CRITICAL.selected and InspectorAchievementRow_lk_hc:IsShown())
+assert(InspectorExperienceRaid.value == "CRITICAL" and InspectorAchievementRow_lk_hc:IsShown())
 assert(not InspectorAchievementRow_citadel:IsShown() and not InspectorRefreshAchievements.enabled)
 
 local function click(widget) assert(widget.scripts.OnClick); widget.scripts.OnClick(widget, "LeftButton") end
-for _, key in ipairs({ "advertiser", "applicants", "settings", "inspector" }) do
+local function selectOption(control, value)
+    click(control)
+    assert(control.menu:IsShown())
+    for _, item in ipairs(control.items) do if item.option and item.option.value == value then click(item); return end end
+    error("dropdown value is unavailable: " .. tostring(value))
+end
+
+InspectorBlizzardOptionsPanel.refresh()
+local oldAutoOpen = InspectorDB.autoOpen
+click(InspectorBlizzOpt_autoOpen)
+assert(InspectorDB.autoOpen ~= oldAutoOpen, "Blizzard options checkbox did not save its value")
+click(InspectorBlizzOpt_autoOpen)
+local oldMinimap = InspectorDB.showMinimap
+click(InspectorBlizzOpt_showMinimap)
+assert(InspectorDB.showMinimap ~= oldMinimap and not InspectorMinimapBtn:IsShown())
+click(InspectorBlizzOpt_showMinimap)
+
+for _, key in ipairs({ "advertiser", "applicants", "raid", "settings", "inspector" }) do
     click(_G["InspectorNavBtn_" .. key])
     assert(_G["InspectorNavBtn_" .. key].accentBar:IsShown())
     assert(#messages == 0, table.concat(messages, "\n"))
@@ -219,13 +239,13 @@ InspectorCache[data.guid] = data
 Inspector_UpdateDisplay(data)
 Inspector_EnableButton(true)
 assert(InspectorBtnRefresh.enabled and InspectorBtnReport.enabled)
-assert(InspectorModuleInspector.cardAchievements and not InspectorModuleInspector.cardPvP)
+assert(InspectorTierCard_9 and InspectorTierCard_10)
 Inspector_Achievements_Request("target")
-assert(InspectorModuleInspector.cardAchievements.valFS:GetText() == "Loading...")
+assert(InspectorTab_Achievements.titleFS:GetText():find("Loading...", 1, true))
 assert(not InspectorRefreshAchievements.enabled and InspectorAchievementRow_lk_hc.status[2]:GetText() == "Loading...")
 raidCompletions[4584] = true
 InspectorAchievementEvents.scripts.OnEvent(InspectorAchievementEvents, "INSPECT_ACHIEVEMENT_READY", data.guid)
-assert(InspectorModuleInspector.cardAchievements.valFS:GetText() == "1/16")
+assert(InspectorTab_Achievements.titleFS:GetText():find("1/16", 1, true))
 assert(InspectorAchievementRow_lk_hc.status[2]:GetText() == "Earned")
 assert(InspectorAchievementRow_lk_hc.dates[2]:GetText() == "2026-10-20")
 assert(InspectorAchievementRow_lk_hc.status[1]:GetText() == "Not earned")
@@ -263,13 +283,13 @@ Inspector_Inspector_UpdateAchievements(data.achievements)
 assert(not InspectorRefreshAchievements.enabled, "old player's achievement refresh remained enabled after selection changed")
 Inspector_LockInspectUnit("target")
 Inspector_EnableButton(true)
-click(InspectorAchievementFilter_ICC)
+selectOption(InspectorExperienceRaid, "ICC")
 assert(InspectorAchievementRow_citadel:IsShown() and not InspectorAchievementRow_halion:IsShown())
-click(InspectorAchievementFilter_ENDGAME)
+selectOption(InspectorExperienceRaid, "RS")
 assert(InspectorAchievementRow_halion:IsShown() and not InspectorAchievementRow_lk:IsShown())
-click(InspectorAchievementFilter_OTHER)
+selectOption(InspectorExperienceRaid, "OTHER")
 assert(InspectorAchievementRow_naxx:IsShown() and not InspectorAchievementRow_lk:IsShown())
-click(InspectorAchievementFilter_CRITICAL)
+selectOption(InspectorExperienceRaid, "CRITICAL")
 Inspector_Shell_ActivateModule("advertiser")
 Inspector_UpdateDisplay(data)
 Inspector_Inspector_UpdateAchievements(data.achievements)
@@ -298,8 +318,8 @@ local oldLocked = InspectorDB.locked
 click(InspectorSetCB_locked)
 assert(InspectorDB.locked ~= oldLocked and InspectorSetCB_locked:GetChecked() == 1)
 Inspector_Shell_ActivateModule("advertiser")
-click(InspectorPresetBtn_2)
-assert(InspectorPresetBtn_2.selected and not InspectorPresetBtn_1.selected)
+selectOption(InspectorRecruitPreset, 2)
+assert(InspectorDB.ad.presetIndex == 2)
 
 local function contained(child, parent)
     local x, y, w, h = bounds(child)
@@ -309,17 +329,237 @@ local function contained(child, parent)
         "layout overflow: " .. tostring(child.name))
 end
 contained(InspectorContentArea, InspectorFrame)
+assert(InspectorFrame:GetWidth() == 530 and InspectorFrame:GetHeight() == 620)
 for _, name in ipairs({ "InspectorTargetHeaderCard", "InspectorSubTabContainer", "InspectorSubTabBtn_4" }) do contained(_G[name], InspectorModuleInspector) end
-for _, name in ipairs({ "InspectorAdPresetStrip", "InspectorAdCardRaid", "InspectorAdCardReserves", "InspectorAdCardChannels", "InspectorAdCardSpecs", "InspectorAdCardPreview" }) do contained(_G[name], InspectorModuleAdvertiser) end
+for _, name in ipairs({ "InspectorRecruitPage_1", "InspectorRecruitPage_2", "InspectorAdCardPreview", "InspectorAdAuto", "InspectorAdSendNow" }) do contained(_G[name], InspectorModuleAdvertiser) end
 for _, name in ipairs({ "InspectorAppHeaderCard", "InspectorAppListCard" }) do contained(_G[name], InspectorApplicantsModuleRoot) end
-contained(InspectorFullTableScroll, InspectorSubTabContainer)
 contained(InspectorAchievementScroll, InspectorSubTabContainer)
-contained(InspectorRefreshAchievements, InspectorAchievementHeader)
+contained(InspectorRefreshAchievements, InspectorTab_Achievements)
 contained(InspectorAchievementRow_lk_hc.status[2], InspectorAchievementRow_lk_hc)
 contained(InspectorBtnTarget, InspectorTargetHeaderCard)
-contained(InspectorBtnRejectKick, InspectorTargetHeaderCard)
-contained(InspectorAppChkSound.text, InspectorAppHeaderCard.parent)
-contained(InspectorRow_1.children[#InspectorRow_1.children], InspectorRow_1)
+contained(InspectorBtnRejectKick, InspectorTab_Report)
+contained(InspectorAppChkSound.text, InspectorModuleSettings)
+for _, id in ipairs(Inspector_GSSlotIds) do contained(_G["InspectorRow_" .. id], InspectorTab_Table) end
+for i = 1, 5 do contained(_G["InspectorApplicantAction_" .. i], InspectorApplicantsModuleRoot) end
+for _, def in ipairs(Inspector_RecruitClasses) do contained(_G["InspectorClass_" .. def[1]], InspectorRecruitPage_1) end
+click(InspectorClass_MAGE)
+assert(InspectorDB.ad.selectedClasses.MAGE and not InspectorDB.ad.selectedSpecs.fmage)
+assert(Inspector_FormatAdvertiserMessage():find("Mage", 1, true))
+click(InspectorSpec_fmage)
+assert(not InspectorDB.ad.selectedClasses.MAGE and InspectorDB.ad.selectedSpecs.fmage)
+assert(Inspector_FormatAdvertiserMessage():find("Fire", 1, true))
+for i = 1, 2 do
+    click(_G["InspectorRecruitTab_" .. i]); assert(_G["InspectorRecruitPage_" .. i]:IsShown())
+    assert(InspectorAdCardPreview:IsShown() and InspectorAdSendNow:IsShown())
+end
+-- Dispatch controls must preserve manual text and never pass widget objects as messages.
+InspectorDB.ad.useCustomText, InspectorDB.ad.customMessage = true, "My manual announcement"
+click(InspectorAdCheck_sendTrade)
+assert(InspectorDB.ad.useCustomText and InspectorDB.ad.customMessage == "My manual announcement")
+local originalBroadcast, broadcastCalls = Inspector_BroadcastNow, 0
+Inspector_BroadcastNow = function(custom) assert(custom == nil); broadcastCalls = broadcastCalls + 1 end
+click(InspectorAdSendNow)
+assert(broadcastCalls == 1)
+Inspector_BroadcastNow = originalBroadcast
+-- Mode changes select the same character's separate 10/25 record.
+data.achievements.statistics = { [4687] = { known = true, value = "12" }, [4653] = { known = true, value = "3" } }
+Inspector_Inspector_UpdateAchievements(data.achievements)
+assert(InspectorStatisticRow_lichking.value:GetText() == "12 kills")
+click(InspectorExperienceSize)
+assert(InspectorStatisticRow_lichking.value:GetText() == "3 kills")
+click(InspectorExperienceSize)
+assert(InspectorTierCard_10.countFS:GetText():find("1/5", 1, true))
+for _, stat in ipairs(Inspector_RaidStatistics) do
+    local row = _G["InspectorStatisticRow_" .. stat.key]
+    contained(row.value, row)
+end
+
+-- Raid manager: render 40 members in eight groups and follow server updates.
+local originalRaidCount, originalRoster = GetNumRaidMembers, GetRaidRosterInfo
+local originalLeader, originalOfficer, originalCombat, originalGuid = IsRaidLeader, IsRaidOfficer, InCombatLockdown, UnitGUID
+local raid, raidCalls = {}, {}
+for i = 1, 40 do raid[i] = { name = "Member" .. i, guid = "Raid-" .. i, group = math.ceil(i / 5) } end
+GetNumRaidMembers = function() return #raid end
+GetRaidRosterInfo = function(i)
+    local m = raid[i]
+    return m.name, i == 1 and 2 or 0, m.group, 80, "Mage", "MAGE", "Icecrown Citadel", i ~= 40
+end
+UnitGUID = function(unit)
+    local index = unit:match("^raid(%d+)$")
+    if index then return raid[tonumber(index)] and raid[tonumber(index)].guid end
+    return originalGuid(unit)
+end
+IsRaidLeader = function() return true end
+SetRaidSubgroup = function(i, group) raidCalls[#raidCalls + 1] = { "move", i, group } end
+SwapRaidSubgroup = function(i, j) raidCalls[#raidCalls + 1] = { "swap", i, j } end
+SlashCmdList.INSPECTOR("raid")
+assert(InspectorModuleRaid:IsShown() and Inspector_GetCurrentData() == data)
+for i = 1, 8 do
+    local card = _G["InspectorRaidGroup_" .. i]
+    contained(card, InspectorModuleRaid)
+    assert(_G["InspectorRaidGroupHeader_" .. i]:GetText() == "Group " .. i .. "   5/5")
+    for slot = 1, 5 do contained(_G["InspectorRaidMember_" .. i .. "_" .. slot], card) end
+end
+for _, key in ipairs({ "inspector", "advertiser", "applicants", "raid", "settings" }) do contained(_G["InspectorNavBtn_" .. key], InspectorNavRail) end
+contained(InspectorRaidSwap, InspectorModuleRaid)
+assert(InspectorRaidMember_8_5:GetText():find("[off]", 1, true))
+click(InspectorRaidMember_1_1)
+assert(InspectorRaidMember_1_1.selected and not InspectorRaidGroupHeader_2.enabled)
+click(InspectorRaidSwap); assert(InspectorRaidSwap.selected)
+click(InspectorRaidMember_2_1)
+assert(#raidCalls == 1 and raidCalls[1][1] == "swap" and Inspector_Raid_GetPending())
+assert(InspectorRaidMember_1_1:GetText():find("Member1", 1, true), "UI moved a member before server confirmation")
+raid[1].group, raid[6].group = 2, 1
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "RAID_ROSTER_UPDATE")
+assert(not Inspector_Raid_GetPending() and InspectorRaidMember_2_1:GetText():find("Member1", 1, true))
+-- A departure frees a slot; both the header and empty-slot move paths work.
+table.remove(raid, 11)
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "RAID_ROSTER_UPDATE")
+assert(InspectorRaidGroupHeader_3.enabled)
+click(InspectorRaidGroupHeader_3)
+assert(raidCalls[2][1] == "move" and raidCalls[2][3] == 3 and Inspector_Raid_GetPending())
+raid[1].group = 3
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "RAID_ROSTER_UPDATE")
+assert(InspectorRaidMember_2_5.enabled)
+click(InspectorRaidMember_2_5)
+assert(raidCalls[3][1] == "move" and raidCalls[3][3] == 2)
+raid[1].group = 2
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "RAID_ROSTER_UPDATE")
+IsRaidLeader = function() return false end
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "PARTY_LEADER_CHANGED")
+assert(not InspectorRaidSwap.enabled)
+IsRaidOfficer = function() return true end
+InCombatLockdown = function() return true end
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "PLAYER_REGEN_DISABLED")
+assert(not InspectorRaidSwap.enabled and InspectorModuleRaid.stateFS:GetText():find("combat", 1, true))
+InCombatLockdown = function() return false end
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "PLAYER_REGEN_ENABLED")
+assert(InspectorRaidSwap.enabled)
+-- Leaving cancels selection; rejoining never keeps a stale roster index.
+raid = {}
+InspectorRaidEvents.scripts.OnEvent(InspectorRaidEvents, "RAID_ROSTER_UPDATE")
+assert(not InspectorRaidSwap.enabled and not InspectorRaidClear.enabled)
+GetNumRaidMembers, GetRaidRosterInfo, IsRaidLeader, IsRaidOfficer, InCombatLockdown, UnitGUID = originalRaidCount, originalRoster, originalLeader, originalOfficer, originalCombat, originalGuid
+Inspector_Shell_ActivateModule("inspector")
+
+-- Reports keep user edits for the same player and reset cleanly on request.
+SlashCmdList.INSPECTOR("details")
+assert(InspectorTab_Table:IsShown() and not InspectorTab_Paperdoll:IsShown(), "audit shortcut opened the character model")
+Inspector_Shell_ActivateModule("advertiser")
+SlashCmdList.INSPECTOR("report")
+assert(InspectorModuleInspector:IsShown() and InspectorTab_Report:IsShown())
+InspectorReportPreview:SetText("My custom assessment")
+InspectorReportPreview.scripts.OnTextChanged(InspectorReportPreview, true)
+Inspector_UpdateDisplay(data)
+assert(InspectorReportPreview:GetText() == "My custom assessment", "background update discarded a report draft")
+click(InspectorReportReset)
+assert(InspectorReportPreview:GetText() ~= "My custom assessment")
+local originalGroupCount = GetNumRaidMembers
+GetNumRaidMembers = function() return 0 end
+Inspector_SendReport("GROUP")
+assert(InspectorFrame.statusFS:GetText():find("Join a party or raid", 1, true), "solo group report fell back to public chat")
+GetNumRaidMembers = originalGroupCount
+-- Extra socket issues must never be reported as a clean gem audit.
+local originalAudit, originalLowTier = data.auditData, data.lowTierGems
+data.auditData = { [1] = { gems = { metaInactive = true } }, [6] = { gems = { missingBuckle = true } } }
+data.lowTierGems = 2
+local report = Inspector_GetReportString(data)
+assert(report:find("Inactive meta", 1, true) and report:find("Missing belt buckle", 1, true))
+assert(report:find("2 low-tier gems", 1, true) and not report:find("Gems: OK", 1, true))
+assert(not Inspector_GetRejectString(data):find("GearScore requirements not met", 1, true))
+data.auditData, data.lowTierGems = originalAudit, originalLowTier
+-- The key raid record fits its viewport, with kills merged into achievement rows.
+click(InspectorSubTabBtn_3)
+selectOption(InspectorExperienceRaid, "CRITICAL")
+assert(InspectorAchievementScroll:GetVerticalScrollRange() == 0)
+assert(not InspectorStatisticRow_lichking:IsShown() and InspectorAchievementRow_lk.kills:GetText() == "12 kills")
+-- Moving through tabs and refreshing metadata preserves model rotation.
+click(InspectorSubTabBtn_2)
+InspectorCharacterModel:SetFacing(1.25)
+Inspector_UpdateDisplay(data)
+assert(InspectorCharacterModel:GetFacing() == 1.25)
+click(InspectorSubTabBtn_1)
+
+-- Every enhancement has its own hit target and uses actual gem item links.
+local originalItemInfo = GetItemInfo
+local iconsReady = true
+GetItemGem = function(link, index)
+    assert(link == data.slotScores[1].link, "gem display read a live or foreign item")
+    if index == 1 then return "Sample red gem", "item:90001:0:0:0:0:0:0:0" end
+    if index == 2 then return "Sample blue gem", "item:90002:0:0:0:0:0:0:0" end
+end
+GetItemInfo = function(link)
+    if link:find("item:90001", 1, true) or link:find("item:90002", 1, true) then
+        if not iconsReady then return nil end
+        return "Sample gem", link, 4, 80, 80, "Gem", "Red", 1, "", "Interface\\Icons\\INV_Misc_Gem_Ruby_02"
+    end
+    assert(not link:find("item:3627:", 1, true), "gem enchantment ID was treated as an item ID")
+    return originalItemInfo(link)
+end
+Inspector_UpdateDisplay(data)
+assert(InspectorGem_1_1:IsShown() and InspectorGem_1_2:IsShown() and not InspectorGem_1_3:IsShown())
+assert(InspectorGem_1_1.gemLink:find("90001", 1, true))
+assert(InspectorEnchant_1.description == "+30 Spell Power")
+for _, id in ipairs(Inspector_GSSlotIds) do
+    contained(_G["InspectorEnchant_" .. id], _G["InspectorRow_" .. id])
+    for gem = 1, 4 do contained(_G["InspectorGem_" .. id .. "_" .. gem], _G["InspectorRow_" .. id]) end
+end
+local originalHyperlink, originalAddLine = GameTooltip.SetHyperlink, GameTooltip.AddLine
+local tooltipLines, tooltipLink = {}, nil
+GameTooltip.SetHyperlink = function(_, link) tooltipLink = link end
+GameTooltip.AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
+InspectorGem_1_1.scripts.OnEnter(InspectorGem_1_1)
+assert(tooltipLink == InspectorGem_1_1.gemLink)
+InspectorEnchant_1.scripts.OnEnter(InspectorEnchant_1)
+assert(tooltipLines[#tooltipLines] == "+30 Spell Power")
+GameTooltip.SetHyperlink, GameTooltip.AddLine = originalHyperlink, originalAddLine
+iconsReady = false
+Inspector_UpdateDisplay(data)
+assert(InspectorGem_1_1.icon.texture[1]:find("QuestionMark", 1, true))
+iconsReady = true
+InspectorGearIconEvents.scripts.OnEvent(InspectorGearIconEvents, "GET_ITEM_INFO_RECEIVED", 90001, true)
+InspectorGearIconEvents.scripts.OnUpdate(InspectorGearIconEvents, .2)
+assert(InspectorGem_1_1.icon.texture[1]:find("Ruby_02", 1, true), "gem metadata did not refresh the icon")
+GetItemInfo, GetItemGem = originalItemInfo, nil
+-- Tier status is always visible in dedicated cards, including active thresholds.
+contained(InspectorTierCard_9, InspectorModuleInspector); contained(InspectorTierCard_10, InspectorModuleInspector)
+contained(InspectorTierCard_10.countFS, InspectorTierCard_10)
+assert(InspectorTierCard_10.countFS:GetText():find("1/5", 1, true))
+-- Trial difficulties never leak into each other's filtered records.
+selectOption(InspectorExperienceRaid, "TOC")
+assert(InspectorAchievementRow_toc:IsShown() and not InspectorAchievementRow_togc:IsShown())
+assert(InspectorStatisticRow_beasts:IsShown() and not InspectorStatisticRow_beasts_hc:IsShown())
+selectOption(InspectorExperienceRaid, "TOGC")
+assert(InspectorAchievementRow_togc:IsShown() and not InspectorAchievementRow_toc:IsShown())
+assert(InspectorStatisticRow_beasts_hc:IsShown() and not InspectorStatisticRow_beasts:IsShown())
+assert(InspectorStatisticRow_beasts_hc.label:GetText():find("ToGC", 1, true))
+selectOption(InspectorExperienceRaid, "CRITICAL")
+-- Routine recruitment controls share one page; choosing Heroic converts ToC to ToGC.
+Inspector_Shell_ActivateModule("advertiser")
+selectOption(InspectorRecruitRaid, "TOC")
+assert(InspectorDB.ad.raidName == "ToC 25 Normal")
+selectOption(InspectorRecruitMode, "HEROIC")
+assert(InspectorDB.ad.raidName == "ToGC 25 Heroic" and InspectorRecruitRaid.value == "TOGC")
+selectOption(InspectorRecruitSize, 10)
+assert(InspectorDB.ad.raidName == "ToGC 10 Heroic")
+selectOption(InspectorRecruitMode, "NORMAL")
+assert(InspectorDB.ad.raidName == "ToC 10 Normal")
+contained(InspectorRecruitRaid.menu, InspectorModuleAdvertiser)
+contained(InspectorRecruitSize.menu, InspectorModuleAdvertiser)
+contained(InspectorRecruitPreset.menu, InspectorModuleAdvertiser)
+click(InspectorClass_MAGE)
+contained(InspectorRecruitAnySpec, InspectorRecruitPage_1)
+contained(InspectorSpec_fmage, InspectorRecruitPage_1)
+click(InspectorRecruitAnySpec)
+assert(InspectorDB.ad.selectedClasses.MAGE and not InspectorDB.ad.selectedSpecs.fmage)
+click(InspectorSpec_fmage)
+assert(not InspectorDB.ad.selectedClasses.MAGE and InspectorDB.ad.selectedSpecs.fmage)
+selectOption(InspectorRecruitRaid, "CUSTOM")
+InspectorAdInput_raidName:SetText("My custom event")
+InspectorAdInput_raidName.scripts.OnTextChanged(InspectorAdInput_raidName, true)
+assert(InspectorDB.ad.raidName == "My custom event" and InspectorRecruitRaid.value == "CUSTOM")
+assert(not InspectorRecruitMode.enabled and InspectorRecruitMode:GetText() == "As named")
+Inspector_Shell_ActivateModule("inspector")
 
 -- Readable normal text and main actions are part of the theme contract.
 local function luminance(color)
@@ -334,6 +574,11 @@ local colors = Inspector_UI.C
 for _, text in ipairs({ colors.TEXT_PRIMARY, colors.TEXT_SEC, colors.TEXT_MUTED }) do
     assert(contrast(text, colors.BG_CARD) >= 4.5, "normal card text has insufficient contrast")
 end
+for class in pairs(Inspector_ClassColors) do
+    for _, background in ipairs({ colors.BG_CARD, colors.BG_SELECTED, colors.BG_HOVER }) do
+        assert(contrast(Inspector_UI_GetClassColor(class), background) >= 4.5, "class label is hard to read: " .. class)
+    end
+end
 assert(contrast(colors.TEXT_ON_ACCENT, colors.ACCENT) >= 7, "primary action text has insufficient contrast")
 InspectorBtnTarget.scripts.OnMouseDown(InspectorBtnTarget)
 InspectorBtnTarget:Disable()
@@ -344,5 +589,22 @@ InspectorBtnTarget.scripts.OnLeave(InspectorBtnTarget)
 UIParent:SetSize(1024, 600)
 InspectorFrame:Hide(); InspectorFrame:Show()
 assert(InspectorFrame:GetWidth() * InspectorFrame.scale <= 1000.1 and InspectorFrame:GetHeight() * InspectorFrame.scale <= 576.1)
+local savedSpecs, savedRoles, savedReserves = InspectorDB.ad.selectedSpecs, InspectorDB.ad.roleCounts, InspectorDB.ad.reserves
+InspectorDB.ad.selectedSpecs, InspectorDB.ad.roleCounts, InspectorDB.ad.reserves = {}, {}, {}
+Inspector_InitSavedVars()
+assert(not next(InspectorDB.ad.selectedSpecs) and not next(InspectorDB.ad.roleCounts) and not next(InspectorDB.ad.reserves), "reload restored choices the user cleared")
+InspectorDB.ad.selectedSpecs, InspectorDB.ad.roleCounts, InspectorDB.ad.reserves = savedSpecs, savedRoles, savedReserves
+-- Edited or older profiles are normalized before controls and timers use them.
+local savedDB = InspectorDB
+InspectorDB = { schemaVersion = 1, minimapAngle = 0/0, x = math.huge, y = 10,
+    ad = { interval = math.huge, maxSize = "bad", reserveType = "Primo", selectedSpecs = {}, selectedClasses = {},
+        roleCounts = { tank = -2, heal = "3", rdps = math.huge } }, queue = "bad" }
+Inspector_InitSavedVars()
+assert(InspectorDB.ad.interval == 60 and InspectorDB.ad.maxSize == 25)
+assert(InspectorDB.ad.roleCounts.tank == 0 and InspectorDB.ad.roleCounts.heal == 3 and InspectorDB.ad.roleCounts.rdps == 0)
+assert(InspectorDB.ad.reserves.primo and not InspectorDB.ad.reserves.bop)
+assert(not next(InspectorDB.ad.selectedSpecs) and type(InspectorDB.queue) == "table")
+assert(InspectorDB.minimapAngle == 215 and InspectorDB.x == nil and InspectorDB.y == nil)
+InspectorDB = savedDB
 assert(#messages == 0, table.concat(messages, "\n"))
 print("PASS native UI: all modules and sub-tabs, selected controls, loading states, action availability, layout bounds, and small-screen scaling")
