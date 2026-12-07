@@ -850,6 +850,54 @@ function Inspector_Achievements_OnSelection(guid)
     end
 end
 
+-- Full statistics tree, as shown by Blizzard's comparison Statistics tab
+-- (AchievementFrameComparisonStats_*). Read only inside an owned comparison.
+local function ReadStatisticValue(api, id)
+    if type(api) ~= "function" then return nil end
+    local ok, raw, skip = pcall(api, id)
+    if not ok or raw == nil then return nil end
+    raw = tostring(raw)
+    if raw == "" then return nil end
+    return raw, skip
+end
+
+local function CaptureAllStatistics(isSelf)
+    if type(GetStatisticsCategoryList) ~= "function" or type(GetCategoryNumAchievements) ~= "function"
+        or type(GetCategoryInfo) ~= "function" then return nil end
+    local ok, list = pcall(GetStatisticsCategoryList)
+    if not ok or type(list) ~= "table" then return nil end
+    local remoteAPI = isSelf and GetStatistic or GetComparisonStatistic
+    local categories, byId, total = {}, {}, 0
+    for _, categoryId in ipairs(list) do
+        local okInfo, name, parent = pcall(GetCategoryInfo, categoryId)
+        if okInfo and name and name ~= "" then
+            local category = { id = categoryId, name = name, parent = parent, stats = {}, children = {} }
+            local okCount, count = pcall(GetCategoryNumAchievements, categoryId)
+            for i = 1, (okCount and tonumber(count) or 0) do
+                local okStat, id, statName = pcall(GetAchievementInfo, categoryId, i)
+                if okStat and id and statName and statName ~= "" then
+                    local value = ReadStatisticValue(remoteAPI, id)
+                    local mine, skip = ReadStatisticValue(GetStatistic, id)
+                    -- Blizzard hides "skip" rows; keep them only when the target has a value.
+                    if not skip or (value and value ~= "--" and value ~= "0") then
+                        table.insert(category.stats, { id = id, name = statName, value = value, mine = mine })
+                        total = total + 1
+                    end
+                end
+            end
+            table.insert(categories, category); byId[categoryId] = category
+        end
+    end
+    local tops = {}
+    for _, category in ipairs(categories) do
+        local parent = category.parent and byId[category.parent]
+        if parent and parent ~= category then table.insert(parent.children, category)
+        else table.insert(tops, category) end
+    end
+    if total == 0 then return nil end
+    return { categories = tops, total = total }
+end
+
 local function Capture(guid, isSelf)
     local snapshot = NewSnapshot(guid, "ready")
     local known = 0
@@ -898,6 +946,7 @@ local function Capture(guid, isSelf)
             snapshot.statistics[id] = item
         end
     end
+    snapshot.allStatistics = CaptureAllStatistics(isSelf)
     if known == 0 then
         snapshot.state = "unavailable"
         snapshot.message = "Raid achievement data is unavailable on this client."
