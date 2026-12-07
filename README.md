@@ -55,6 +55,10 @@ applicants from one in-game window.
 - **Combined raid experience** - Achievements and recorded boss kills share the
   Experience tab. Switch 10/25-player records; normal and heroic rows stay distinct.
   Unavailable statistics remain labeled unavailable.
+- **Full statistics** - The Statistics tab lists every statistic from the
+  achievement comparison (Character, Combat, Kills, Deaths, Dungeons & Raids, PvP,
+  and more), with the inspected player's value beside yours. Browse by category
+  or search across all categories.
 - **Player inspection** — Equipment, average item level, talent specialization,
   a paperdoll view, and optional GearScore integration. Results stay pinned to
   the selected player while you move your mouse over others.

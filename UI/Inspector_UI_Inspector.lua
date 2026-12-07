@@ -11,6 +11,7 @@ local paperdollSlots = {}
 local moduleRoot     = nil
 local subTabs        = {}
 local subTabBtns     = {}
+local UpdateStatistics
 
 function Inspector_GetCurrentData()
     return currentData
@@ -245,13 +246,15 @@ function Inspector_Inspector_EnableButton(enabled)
     for _, btn in ipairs(moduleRoot.sendButtons or {}) do
         if enabled and currentData and not currentData.isPartial then btn:Enable() else btn:Disable() end
     end
-    local achievements = subTabs[3]
-    if achievements and achievements.refresh then
-        local snapshot = currentData and currentData.achievements
-        if enabled and currentData and Inspector_IsSelectedInspectGUID(currentData.guid)
-            and not (snapshot and snapshot.state == "loading") then
-            achievements.refresh:Enable()
-        else achievements.refresh:Disable() end
+    for _, tab in ipairs({ 3, 5 }) do
+        local page = subTabs[tab]
+        if page and page.refresh then
+            local snapshot = currentData and currentData.achievements
+            if enabled and currentData and Inspector_IsSelectedInspectGUID(currentData.guid)
+                and not (snapshot and snapshot.state == "loading") then
+                page.refresh:Enable()
+            else page.refresh:Disable() end
+        end
     end
 end
 
@@ -301,6 +304,7 @@ local function SelectSubTab(id)
     end
     if id == 4 then RefreshReport() end
     if id == 2 then UpdateCharacterModel() end
+    if id == 5 and UpdateStatistics then UpdateStatistics() end
 end
 
 function SelectInspectorSubTab(id)
@@ -472,16 +476,16 @@ local function Status(snapshot, item)
     if snapshot.state ~= "ready" or not item or not item.known then return "Unavailable", C.WARNING end
     return item.completed and "Earned" or "Not earned", item.completed and C.POSITIVE or C.TEXT_MUTED
 end
-local function RefreshExperience()
-    local f = subTabs[3]
+local function RefreshAchievementData(f)
     if type(Inspector_Achievements_Request) ~= "function" then
         f.stateFS:SetText("Achievement support has not loaded. Use /reload."); return
     end
     if not currentData then return end
     local unit = Inspector_ResolveAchievementUnit(currentData.guid, currentData.unitToken, true)
-    if not unit then f.stateFS:SetText("Target " .. currentData.playerName .. " to refresh experience."); return end
+    if not unit then f.stateFS:SetText("Target " .. currentData.playerName .. " to refresh."); return end
     Inspector_Achievements_Request(unit, true)
 end
+local function RefreshExperience() RefreshAchievementData(subTabs[3]) end
 local milestoneStats = { lk = "lichking", lk_hc = "lichking_hc", halion = "halion", halion_hc = "halion_hc", toc = "toc_clears", togc = "togc_clears" }
 local shortMilestones = { lk = "Lich King (N)", lk_hc = "Lich King (HC)", icc = "ICC full clear (N)", icc_hc = "ICC full clear (HC)",
     halion = "Halion (N)", halion_hc = "Halion (HC)", toc = "ToC full clear (N)", togc = "ToGC full clear (HC)" }
@@ -613,6 +617,132 @@ function Inspector_Inspector_UpdateAchievements(snapshot)
         end
     end
     f.content:SetHeight(math.max(1, visible * 23))
+    UpdateStatistics()
+end
+
+-- ============================================================
+-- STATISTICS: every statistic from the achievement comparison, as in
+-- Blizzard's comparison Statistics tab. Captured with Experience data.
+-- ============================================================
+local statsCategory, statsSearch = nil, ""
+local statRowPool = {}
+local STAT_ROW_H = 21
+local function StatTooltip(self)
+    if not self.entry then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
+    GameTooltip:AddLine(self.entry.name, 1, .83, .37, true)
+    if self.categoryName then GameTooltip:AddLine(self.categoryName, .7, .7, .7, true) end
+    GameTooltip:AddDoubleLine((currentData and currentData.playerName or "Target") .. ":", self.entry.value or "--", .9, .9, .9, 1, 1, 1)
+    GameTooltip:AddDoubleLine("You:", self.entry.mine or "--", .9, .9, .9, 1, 1, 1)
+    GameTooltip:Show()
+end
+local function StatRow(f, index)
+    local row = statRowPool[index]
+    if row then return row end
+    row = CreateFrame("Button", "InspectorStatRow_" .. index, f.content); row:SetSize(W - 26, STAT_ROW_H - 1)
+    Inspector_UI.ApplyBackdrop(row, C.BG_CARD, C.BG_DEEP)
+    row.label = Text(row, "", 4, -4, 290)
+    row.value = Text(row, "", 298, -4, 96); row.value:SetJustifyH("RIGHT")
+    row.mine = Text(row, "", 398, -4, 82, C.TEXT_SEC); row.mine:SetJustifyH("RIGHT")
+    row:SetScript("OnEnter", StatTooltip); row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    statRowPool[index] = row
+    return row
+end
+UpdateStatistics = function()
+    local f = subTabs[5]; if not f then return end
+    local snapshot = currentData and currentData.achievements
+    if currentData and Inspector_IsSelectedInspectGUID(currentData.guid) and not (snapshot and snapshot.state == "loading") then
+        f.refresh:Enable() else f.refresh:Disable() end
+    f.themHeader:SetText(string.upper(currentData and currentData.playerName or "Target"))
+    local data = snapshot and snapshot.allStatistics
+    if data and f.optionsFor ~= data then
+        f.optionsFor = data
+        local options, valid = {}, false
+        for _, category in ipairs(data.categories) do
+            options[#options + 1] = { value = category.id, label = category.name }
+            if category.id == statsCategory then valid = true end
+        end
+        if not valid then statsCategory = options[1] and options[1].value end
+        f.filter:SetOptions(options)
+    end
+    f.filter:SetValue(statsCategory)
+    if data then
+        f.titleFS:SetText("Statistics / " .. data.total .. " recorded")
+        f.stateFS:SetText(statsSearch ~= "" and ("Searching all categories for \"" .. statsSearch .. "\".")
+            or "Values from the achievement comparison. Hover a row for details.")
+    elseif not currentData then
+        f.titleFS:SetText("Statistics"); f.stateFS:SetText("Inspect a player to load their statistics.")
+    elseif snapshot and snapshot.state == "loading" then
+        f.titleFS:SetText("Statistics / Loading..."); f.stateFS:SetText(snapshot.message or "Waiting for the comparison...")
+    else
+        f.titleFS:SetText("Statistics / Unavailable")
+        f.stateFS:SetText(snapshot and snapshot.state ~= "ready" and snapshot.message
+            or "Statistics are unavailable on this client. Refresh to try again.")
+    end
+
+    local count = 0
+    local function Add(entry, categoryName)
+        count = count + 1
+        local row = StatRow(f, count)
+        row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -(count - 1) * STAT_ROW_H)
+        if type(entry) == "string" then
+            row.entry, row.categoryName = nil, nil
+            row.label:SetText(entry); row.label:SetTextColor(UC(C.ACCENT))
+            row.value:SetText(""); row.mine:SetText("")
+            row:SetBackdropColor(UC(C.BG_SELECTED))
+        else
+            row.entry, row.categoryName = entry, categoryName
+            row.label:SetText(entry.name); row.label:SetTextColor(UC(C.TEXT_PRIMARY))
+            row.value:SetText(entry.value or "--"); row.mine:SetText(entry.mine or "--")
+            row:SetBackdropColor(UC(count % 2 == 0 and C.BG_CARD or C.BG_DEEP))
+        end
+        row:Show()
+    end
+    if data then
+        local needle = statsSearch ~= "" and string.lower(statsSearch) or nil
+        local function Walk(category, path, showHeader)
+            local matched = {}
+            for _, stat in ipairs(category.stats) do
+                if not needle or string.find(string.lower(stat.name), needle, 1, true) then matched[#matched + 1] = stat end
+            end
+            if showHeader and #matched > 0 then Add(path) end
+            for _, stat in ipairs(matched) do Add(stat, path) end
+            for _, child in ipairs(category.children) do Walk(child, path .. " / " .. child.name, true) end
+        end
+        for _, category in ipairs(data.categories) do
+            if needle then Walk(category, category.name, true)
+            elseif category.id == statsCategory then Walk(category, category.name, false) end
+        end
+    end
+    for i = count + 1, #statRowPool do statRowPool[i]:Hide() end
+    f.emptyFS:SetText(data and count == 0 and "No statistics match this search." or "")
+    f.content:SetHeight(math.max(1, count * STAT_ROW_H))
+end
+local function BuildStatistics(parent)
+    local f = Page(parent, "InspectorTab_Statistics")
+    f.titleFS = Text(f, "Statistics", 4, -4, W - 110, C.ACCENT)
+    f.refresh = Button(f, "InspectorRefreshStatistics", "Refresh", W - 86, 0, 86, function() RefreshAchievementData(f) end)
+    f.stateFS = Text(f, "Inspect a player to load their statistics.", 4, -28, W - 8, C.TEXT_SEC)
+    f.filter = Inspector_UI_MakeDropdown(f, { name = "InspectorStatisticsCategory", x = 0, y = -48, w = 250, options = {},
+        text = "Category", onChanged = function(value)
+            statsCategory = value; f.scroll:SetVerticalScroll(0)
+            if statsSearch ~= "" then f.search:SetText("") else UpdateStatistics() end
+        end })
+    f.search = Inspector_UI_MakeEditBox(f, { name = "InspectorStatisticsSearch", x = 258, y = -49, w = W - 258, h = 24,
+        onChanged = function(self)
+            local text = (self:GetText() or ""):match("^%s*(.-)%s*$")
+            if self:GetText() == "" then f.searchHint:Show() else f.searchHint:Hide() end
+            if text == statsSearch then return end
+            statsSearch = text; f.scroll:SetVerticalScroll(0); UpdateStatistics()
+        end })
+    f.searchHint = Text(f.search, "Search all statistics...", 7, -6, W - 274, C.TEXT_MUTED)
+    Text(f, "STATISTIC", 4, -80, 260, C.TEXT_MUTED)
+    f.themHeader = Text(f, "TARGET", 298, -80, 96, C.TEXT_MUTED); f.themHeader:SetJustifyH("RIGHT")
+    local you = Text(f, "YOU", 398, -80, 82, C.TEXT_MUTED); you:SetJustifyH("RIGHT")
+    f.scroll, f.content = Inspector_UI_MakeScrollFrame(f, { name = "InspectorStatisticsScroll",
+        x = 0, y = -100, w = W, h = parent:GetHeight() - 100, contentH = 1 })
+    f.emptyFS = Text(f, "", 4, -106, W - 8, C.TEXT_MUTED)
+    return f
 end
 local function BuildReport(parent)
     local f = Page(parent, "InspectorTab_Report")
@@ -687,16 +817,18 @@ function Inspector_Inspector_Build(parent)
         card:SetScript("OnLeave", function() GameTooltip:Hide() end)
         root.tierCards[tier] = card
     end
-    for i, label in ipairs({ "Gear", "Character", "Experience", "Report" }) do
-        local id = i
-        local btn = Button(root, "InspectorSubTabBtn_" .. i, label, (i - 1) * 129, -112, 123, function() SelectSubTab(id) end)
+    -- Display order differs from ids so existing tab ids (Report = 4) stay stable.
+    for position, def in ipairs({ { 1, "Gear" }, { 2, "Character" }, { 3, "Experience" }, { 5, "Statistics" }, { 4, "Report" } }) do
+        local id = def[1]
+        local btn = Button(root, "InspectorSubTabBtn_" .. id, def[2], (position - 1) * 103, -112, 97, function() SelectSubTab(id) end)
         btn.accentBar = btn:CreateTexture(nil, "OVERLAY"); btn.accentBar:SetTexture(UC(C.PURPLE))
-        btn.accentBar:SetSize(121, 2); btn.accentBar:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
-        subTabBtns[i] = btn
+        btn.accentBar:SetSize(95, 2); btn.accentBar:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
+        subTabBtns[id] = btn
     end
     local body = CreateFrame("Frame", "InspectorSubTabContainer", root)
     body:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -142); body:SetSize(W, Inspector_UI.CONTENT_H - 142)
     subTabs[1], subTabs[2], subTabs[3], subTabs[4] = BuildGear(body), BuildCharacter(body), BuildExperience(body), BuildReport(body)
+    subTabs[5] = BuildStatistics(body)
     Inspector_Inspector_EnableButton(true); SelectSubTab(1); Inspector_Inspector_UpdateAchievements()
     return root
 end

@@ -73,6 +73,14 @@ comparison response as achievements and cached with that character. Unsupported,
 missing, failed, and nonnumeric values remain unavailable; only an explicit zero
 is shown as zero. Kill totals do not establish recent activity or player skill.
 
+The Statistics tab shows the complete statistics tree from the same owned
+comparison response, matching Blizzard's comparison Statistics tab: categories from
+GetStatisticsCategoryList, entries from GetAchievementInfo(category, index), the
+target's values from GetComparisonStatistic, and yours from GetStatistic. Values
+are shown as the client formats them (including money). Choose a top-level
+category, whose subcategories follow under headers, or search names across all
+categories. The data is cached and refreshed together with Experience.
+
 Inspector preserves an open Blizzard achievement comparison and detects other
 addons changing or clearing the shared comparison. Ambiguous replies without
 a GUID are rejected. Clients without the required APIs show Unavailable.
