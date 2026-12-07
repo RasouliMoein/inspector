@@ -82,10 +82,13 @@ applicants from one in-game window.
 
 ## Installation
 
-1. Download the repository ZIP from **Code → Download ZIP**, or use a packaged
-   release if one is available.
-2. Extract it and rename the addon folder to **`Inspector`**. This folder must
-   contain `Inspector.toc` directly; avoid an extra nested folder.
+1. Download `Inspector-vX.Y.Z.zip` from the latest
+   [release](https://github.com/RasouliMoein/inspector/releases/latest). It
+   already contains a correctly named **`Inspector`** folder.
+   (Alternatively, use **Code → Download ZIP**, then rename the extracted
+   folder to **`Inspector`**.)
+2. The **`Inspector`** folder must contain `Inspector.toc` directly; avoid an
+   extra nested folder.
 3. Copy that folder into your game client's `Interface/AddOns/` directory:
 
    ```text

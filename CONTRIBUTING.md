@@ -105,3 +105,29 @@ and character details you do not want to share.
   position/settings persistence.
 - Package the addon inside a single `Inspector` directory and verify the ZIP
   installs with `Inspector.toc` directly inside that folder.
+
+## Publish a release
+
+Releases are built by `.github/workflows/release.yml`; there is nothing to
+package by hand.
+
+1. In a pull request, set the new version in both `Inspector.toc`
+   (`## Version:`) and `Inspector_Constants.lua` (`Inspector_Version`), and add
+   a `## Changes in X.Y.Z` section to the README. Merge it into `main`.
+2. Tag the merged commit and push the tag:
+
+   ```sh
+   git checkout main && git pull
+   git tag v1.4.0
+   git push origin v1.4.0
+   ```
+
+3. The workflow checks that the tag matches both version numbers, runs the
+   regression suites with Lua 5.1, and builds `Inspector-v1.4.0.zip` containing
+   a single `Inspector/` folder. It then publishes a GitHub Release with the ZIP
+   attached, using the README's `Changes in 1.4.0` section as release notes.
+
+If a check fails, nothing is published. Fix the problem, then move the tag:
+`git tag -f v1.4.0 && git push -f origin v1.4.0`. To try the build without
+publishing, run the Release workflow manually from the Actions tab; the ZIP is
+attached to the run as an artifact.
