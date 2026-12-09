@@ -108,26 +108,15 @@ and character details you do not want to share.
 
 ## Publish a release
 
-Releases are built by `.github/workflows/release.yml`; there is nothing to
-package by hand.
-
 1. In a pull request, set the new version in both `Inspector.toc`
-   (`## Version:`) and `Inspector_Constants.lua` (`Inspector_Version`), and add
-   a `## Changes in X.Y.Z` section to the README. Merge it into `main`.
-2. Tag the merged commit and push the tag:
+   (`## Version:`) and `Inspector_Constants.lua` (`Inspector_Version`).
+   Merge it into `main`.
+2. On GitHub, open **Actions > Release > Run workflow** (on `main`).
 
-   ```sh
-   git checkout main && git pull
-   git tag v1.4.0
-   git push origin v1.4.0
-   ```
+The workflow publishes a release named after the version, for example
+`v1.4.0`, with `Inspector-v1.4.0.zip` attached. The ZIP contains a single
+`Inspector/` folder, ready to extract into `Interface/AddOns`. The release
+notes list the pull requests merged since the previous release.
 
-3. The workflow checks that the tag matches both version numbers, runs the
-   regression suites with Lua 5.1, and builds `Inspector-v1.4.0.zip` containing
-   a single `Inspector/` folder. It then publishes a GitHub Release with the ZIP
-   attached, using the README's `Changes in 1.4.0` section as release notes.
-
-If a check fails, nothing is published. Fix the problem, then move the tag:
-`git tag -f v1.4.0 && git push -f origin v1.4.0`. To try the build without
-publishing, run the Build & Release workflow manually from the Actions tab;
-the ZIP is attached to the run as an artifact.
+The workflow stops without publishing if the two version numbers differ, or if
+that version is already released.
