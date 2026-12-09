@@ -21,6 +21,9 @@ run it in game.
 | `Inspector_Raid.lua` | Live raid roster, identity resolution, moves, swaps, and server confirmation |
 | `Inspector_Applicants.lua` | Whisper parsing and applicant state |
 | `UI/` | Shared widgets, window shell, and module interfaces |
+| `UI/Inspector_UI_Theme.lua` | Theme palettes, heading font, and window decoration |
+| `Media/` | Theme font (with its OFL license) and frost textures |
+| `tools/` | Development scripts, such as the frost texture generator (not shipped in releases) |
 | `tests/` | Lua regression suites and a Python shared-library runner |
 
 Achievement comparison lives in `Inspector_Audit.lua`; shared inspect-session

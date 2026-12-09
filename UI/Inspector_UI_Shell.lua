@@ -158,6 +158,7 @@ local function BuildNavRail(f)
         local btn = Inspector_UI_MakeButton(f.navRail, { name = "InspectorNavBtn_" .. key,
             text = labels[key] or def.label, x = PAD + (idx - 1) * (width + 6), y = -4,
             w = width, h = 28, onClick = function() ActivateModule(key) end })
+        Inspector_UI_StyleTab(btn, labels[key] or def.label, 10)
         btn.moduleKey = key
         btn.accentBar = btn:CreateTexture(nil, "OVERLAY")
         btn.accentBar:SetTexture(UC(C.ACCENT))
@@ -240,12 +241,14 @@ function Inspector_CreateFrame()
     local titleFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontNormal")
     titleFS:SetPoint("LEFT", suiteIcon, "RIGHT", 10, 0)
     titleFS:SetText(Inspector_UI_AccentStr("INSPECTOR"))
+    Inspector_UI_StyleHeading(titleFS, 15)
     f.titleFS = titleFS
 
     local pageFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontHighlight")
     pageFS:SetPoint("LEFT", titleBar, "LEFT", 175, 0)
     pageFS:SetTextColor(UC(C.TEXT_PRIMARY))
     pageFS:SetWidth(210); pageFS:SetWordWrap(false)
+    Inspector_UI_StyleHeading(pageFS, 12)
     f.pageFS = pageFS
 
     local versionFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontNormalSmall")
@@ -266,6 +269,8 @@ function Inspector_CreateFrame()
     statusFS:SetTextColor(UC(C.TEXT_MUTED))
     statusFS:SetText("Ready. Select a player to start an inspection.")
     f.statusFS = statusFS
+    Inspector_UI_DecorateWindow(f, { titleBar = titleBar, titleBG = titleBG, titleSep = titleSep,
+        icon = suiteIcon, footerHeight = FOOTER_H })
     footer:EnableMouse(true)
     footer:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:ClearLines()

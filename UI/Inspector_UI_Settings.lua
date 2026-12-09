@@ -6,6 +6,7 @@ local function Text(parent, text, y, color)
     local fs = Inspector_UI_MakeText(parent, nil, "OVERLAY", "GameFontHighlightSmall")
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, y); fs:SetWidth(W - 16)
     fs:SetJustifyH("LEFT"); fs:SetWordWrap(false); fs:SetTextColor(UC(color or C.TEXT_SEC)); fs:SetText(text)
+    if color == C.ACCENT then Inspector_UI_StyleHeading(fs, 13) end
     return fs
 end
 local function ShowPage(id)
@@ -22,6 +23,7 @@ function Inspector_Settings_Build(parent)
         local id = i
         tabs[i] = Inspector_UI_MakeButton(root, { name = "InspectorSettingsTab_" .. i, text = label,
             x = (i - 1) * 172, y = 0, w = 166, h = 26, onClick = function() ShowPage(id) end })
+        Inspector_UI_StyleTab(tabs[i], label, 11)
         pages[i] = CreateFrame("Frame", nil, root); pages[i]:SetSize(W, Inspector_UI.CONTENT_H - 36)
         pages[i]:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -36)
     end
@@ -43,6 +45,29 @@ function Inspector_Settings_Build(parent)
     Inspector_UI_MakeButton(pages[1], { text = "Reset minimap position", x = 210, y = -210, w = 220, h = 26,
         onClick = function() InspectorDB.minimapAngle = 215; Inspector_UpdateMinimapPosition() end })
     Text(pages[1], "Drag the title bar to move. Escape closes Inspector.", -258)
+
+    -- Themes recolour widgets as they are built, so switching reloads the UI.
+    Text(pages[1], "Appearance", -296, C.ACCENT)
+    local applied = Inspector_UI_GetTheme().key
+    local themeOptions = {}
+    for _, theme in ipairs(Inspector_UI_Themes) do themeOptions[#themeOptions + 1] = { value = theme.key, label = theme.label } end
+    local themeNote = Text(pages[1], "", -360)
+    local function Describe(key)
+        local theme = Inspector_UI_GetTheme(key)
+        themeNote:SetText(theme and theme.description or "")
+    end
+    local themePick
+    themePick = Inspector_UI_MakeDropdown(pages[1], { name = "InspectorSetTheme", x = 8, y = -322, w = 250,
+        options = themeOptions, value = applied, onChanged = function(key)
+            Describe(key)
+            if key == applied then return end
+            local theme = Inspector_UI_GetTheme(key)
+            local popup = StaticPopup_Show("INSPECTOR_CONFIRM_THEME", theme and theme.label or key)
+            if popup then popup.data = key else themePick:SetValue(applied); Describe(applied) end
+        end })
+    Text(pages[1], "Changing the theme reloads the interface.", -382, C.TEXT_MUTED)
+    Describe(applied)
+    pages[1].themePick, pages[1].describeTheme = themePick, Describe
     Text(pages[2], "Include in inspection reports", -4, C.ACCENT)
     for i, def in ipairs({ { "reportGS", "GearScore" }, { "reportIlvl", "Average item level" }, { "reportSpec", "Talent specialization" },
         { "reportEnchants", "Enchant audit" }, { "reportGems", "Socket audit" }, { "reportPvP", "PvP equipment" },
@@ -63,9 +88,27 @@ function Inspector_Settings_Build(parent)
     root:SetScript("OnShow", function()
         for _, entry in ipairs(checkboxes) do entry.cb:SetChecked(entry.db[entry.key] == true) end
         eb:SetText(InspectorDB.queue.filterKeywords or "")
+        pages[1].themePick:SetValue(Inspector_UI_GetTheme().key); pages[1].describeTheme(Inspector_UI_GetTheme().key)
     end)
     ShowPage(1); return root
 end
+StaticPopupDialogs["INSPECTOR_CONFIRM_THEME"] = {
+    text = "Switch Inspector to the %s theme?\nThis reloads the interface.",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
+    OnAccept = function(self)
+        InspectorDB.theme = self.data
+        ReloadUI()
+    end,
+    OnCancel = function()
+        -- Keep showing the theme that is actually applied.
+        local page = pages[1]
+        if page and page.themePick then
+            local applied = Inspector_UI_GetTheme().key
+            page.themePick:SetValue(applied); page.describeTheme(applied)
+        end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
 Inspector_Shell_RegisterModule({ key = "settings", label = "Settings", icon = "Interface\\Icons\\INV_Misc_Gear_01", onCreate = Inspector_Settings_Build })
 
 -- ============================================================

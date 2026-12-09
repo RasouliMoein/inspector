@@ -22,6 +22,7 @@ Inspector_Core.lua
 
 # UI Layer
 UI\Inspector_UI_Lib.lua
+UI\Inspector_UI_Theme.lua
 UI\Inspector_UI_Shell.lua
 UI\Inspector_UI_Inspector.lua
 UI\Inspector_UI_Advertiser.lua

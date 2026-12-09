@@ -267,6 +267,7 @@ function Inspector_InitSavedVars()
     if not Finite(InspectorDB.x) or not Finite(InspectorDB.y) then InspectorDB.x, InspectorDB.y = nil, nil end
     if not Finite(InspectorDB.minimapAngle) then InspectorDB.minimapAngle = 215 end
     InspectorDB.minimapAngle = InspectorDB.minimapAngle % 360
+    if Inspector_UI_HasTheme and not Inspector_UI_HasTheme(InspectorDB.theme) then InspectorDB.theme = "default" end
 
 end
 
@@ -585,6 +586,8 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         local addonName = ...
         if addonName == "Inspector" then
             Inspector_InitSavedVars()
+            -- Colours are read while widgets are built, so apply the theme first.
+            if Inspector_UI_ApplyTheme then Inspector_UI_ApplyTheme(InspectorDB.theme) end
             if Inspector_CreateFrame then
                 Inspector_CreateFrame()
             else

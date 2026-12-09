@@ -6,6 +6,7 @@ local function Text(parent, text, x, y, width, color)
     local fs = Inspector_UI_MakeText(parent, nil, "OVERLAY", "GameFontHighlightSmall")
     fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y); fs:SetWidth(width)
     fs:SetJustifyH("LEFT"); fs:SetWordWrap(false); fs:SetTextColor(UC(color or C.TEXT_SEC)); fs:SetText(text)
+    if color == C.ACCENT then Inspector_UI_StyleHeading(fs, 12) end
     return fs
 end
 local function Btn(parent, name, text, x, y, width, callback, variant)
@@ -47,6 +48,7 @@ function Inspector_Advertiser_Build(parent)
     for i, label in ipairs({ "Compose announcement", "Options & templates" }) do
         local id = i
         tabs[i] = Btn(root, "InspectorRecruitTab_" .. i, label, (i - 1) * 259, 0, 251, function() SelectPage(id) end)
+        Inspector_UI_StyleTab(tabs[i], label, 11)
         pages[i] = CreateFrame("Frame", "InspectorRecruitPage_" .. i, root)
         pages[i]:SetSize(W, 326); pages[i]:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -36)
     end

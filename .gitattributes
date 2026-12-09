@@ -8,9 +8,15 @@
 *.yaml text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
+*.ps1 text eol=crlf
+
+# Fonts and textures shipped with the addon.
+*.ttf binary
+*.tga binary
 
 # Exclude development-only files from Git/GitHub source archives.
 /tests/ export-ignore
 /.github/ export-ignore
 /.gitignore export-ignore
 /.gitattributes export-ignore
+/tools/ export-ignore

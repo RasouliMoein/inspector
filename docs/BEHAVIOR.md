@@ -176,6 +176,24 @@ The Report tab's group buttons and `/ins move` use the same checks.
 Native API reference: [Blizzard_RaidUI.lua, 3.3.5](https://github.com/tekkub/wow-ui-source/blob/3.3.5/AddOns/Blizzard_RaidUI/Blizzard_RaidUI.lua).
 Server acceptance, timing, and visuals still require testing in the actual client.
 
+## Themes
+
+Settings > Display > Appearance selects the window theme. A theme replaces the
+shared colour palette before the window is built, so choosing a different
+theme asks for confirmation and reloads the interface. Cancelling keeps the
+current theme.
+
+- **Default** is the original dark interface with gold accents.
+- **Wrath of the Lich King** uses the Icecrown palette: void black, Frostmourne
+  blue accents, and frost-grey text. It adds ice-crystal and frozen-rim
+  textures, plus a glowing title bar. The title, tabs, and section headings use
+  Cinzel Decorative with a blue glow; tabs are uppercase. Body text stays Arial
+  Narrow for readability.
+
+Inspector checks once that the client can render the theme font. If it
+cannot, headings keep the default font rather than appearing blank. A theme
+saved by a newer version and unknown to this one falls back to Default.
+
 ## Saved settings
 
 Preferences are stored in the game's `InspectorDB` SavedVariables, including
