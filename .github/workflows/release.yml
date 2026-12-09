@@ -24,7 +24,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check version numbers
         id: version
@@ -64,10 +64,11 @@ jobs:
 
       - name: Upload dry-run artifact
         if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: Inspector-v${{ steps.version.outputs.version }}
+          # Upload the ZIP as-is (named after the file), not wrapped in a second ZIP.
           path: ${{ steps.zip.outputs.file }}
+          archive: false
 
       - name: Publish release
         if: github.ref_type == 'tag'
