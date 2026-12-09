@@ -129,5 +129,5 @@ package by hand.
 
 If a check fails, nothing is published. Fix the problem, then move the tag:
 `git tag -f v1.4.0 && git push -f origin v1.4.0`. To try the build without
-publishing, run the Release workflow manually from the Actions tab; the ZIP is
-attached to the run as an artifact.
+publishing, run the Build & Release workflow manually from the Actions tab;
+the ZIP is attached to the run as an artifact.

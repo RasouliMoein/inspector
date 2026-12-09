@@ -10,7 +10,7 @@
 # Run it manually from the Actions tab for a dry run: it builds and tests the
 # ZIP and uploads it as a workflow artifact without publishing a release.
 
-name: Release
+name: Build & Release
 
 on:
   push:
