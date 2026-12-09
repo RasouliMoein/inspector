@@ -107,6 +107,7 @@ Inspector_DefaultDB = {
     showMinimap    = true,    -- show circular Minimap button
     minimapAngle   = 215,     -- angle around Minimap in degrees
     theme          = "default", -- window theme key (Inspector_UI_Themes); applied on load
+    uiDensity      = "compact", -- comfortable adds larger text and roomier rows; applied on load
     -- Report message options (customizable in settings & report dialog)
     reportGS       = true,    -- include GearScore
     reportIlvl     = true,    -- include Average Item Level

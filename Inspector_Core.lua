@@ -268,6 +268,7 @@ function Inspector_InitSavedVars()
     if not Finite(InspectorDB.minimapAngle) then InspectorDB.minimapAngle = 215 end
     InspectorDB.minimapAngle = InspectorDB.minimapAngle % 360
     if Inspector_UI_HasTheme and not Inspector_UI_HasTheme(InspectorDB.theme) then InspectorDB.theme = "default" end
+    if InspectorDB.uiDensity ~= "compact" and InspectorDB.uiDensity ~= "comfortable" then InspectorDB.uiDensity = "compact" end
 
 end
 

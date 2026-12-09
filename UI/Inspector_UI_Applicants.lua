@@ -48,11 +48,12 @@ function Inspector_Applicants_RefreshUI()
     for _, app in ipairs(list) do if app.id == selected then found = app end end
     if not found then found = list[1]; selected = found and found.id end
     for _, row in pairs(rows) do row:Hide() end
+    local rowH = Inspector_UI_IsComfortable() and 44 or 38
     for i, app in ipairs(list) do
         local row = rows[i]
         if not row then
             row = CreateFrame("Button", "InspectorAppRow_" .. i, f.content)
-            row:SetSize(W - 24, 38)
+            row:SetSize(W - 24, rowH)
             row.classIcon = row:CreateTexture(nil, "ARTWORK"); row.classIcon:SetSize(18, 18)
             row.classIcon:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -3)
             row.nameFS = Text(row, "", 32, -4, 136, C.TEXT_PRIMARY)
@@ -61,7 +62,7 @@ function Inspector_Applicants_RefreshUI()
             row:SetScript("OnClick", function(self) selected = self.app.id; Inspector_Applicants_RefreshUI() end)
             rows[i] = row
         end
-        row.app = app; row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -(i - 1) * 40)
+        row.app = app; row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -(i - 1) * (rowH + 2))
         row.nameFS:SetText(app.name or "Unknown")
         Inspector_UI_SetClassIcon(row.classIcon, app.class)
         local color = Inspector_UI_GetClassColor(app.class)
@@ -71,7 +72,7 @@ function Inspector_Applicants_RefreshUI()
         Inspector_UI.ApplyBackdrop(row, app.id == selected and C.BG_SELECTED or C.BG_CARD, app.id == selected and C.PURPLE or C.BG_DEEP)
         row:Show()
     end
-    f.content:SetHeight(math.max(1, #list * 40))
+    f.content:SetHeight(math.max(1, #list * (rowH + 2)))
     f.scrollFrame:SetVerticalScroll(math.min(f.scrollFrame:GetVerticalScroll(), f.scrollFrame:GetVerticalScrollRange()))
     if #list == 0 then f.emptyFrame:Show() else f.emptyFrame:Hide() end
     f.detail:SetText(found and (found.name .. " / " .. (found.status or "NEW")) or "Select an applicant")
@@ -89,19 +90,24 @@ function Inspector_Applicants_Build(parent)
     f.listen = Btn(header, "InspectorAppBtnToggle", "Pause listening", 220, -7, 170, function()
         InspectorDB.queue.enabled = InspectorDB.queue.enabled == false; Inspector_Applicants_RefreshUI()
     end)
-    Btn(header, "InspectorAppBtnClear", "Clear", 398, -7, 104, function() selected = nil; Inspector_Applicants_Clear() end)
+    local clear = Btn(header, "InspectorAppBtnClear", "Clear queue", 398, -7, 104, function()
+        if #(InspectorApplicantQueue or {}) > 0 then StaticPopup_Show("INSPECTOR_CONFIRM_CLEAR_QUEUE", #InspectorApplicantQueue) end
+    end)
+    clear:SetVariant("danger")
+    clear:SetTooltip("Remove all applicants from this queue.")
     for i, def in ipairs({ { "ALL", "All", "InspectorAppFilterAll" }, { "NEW", "Pending", "InspectorAppFilterNew" }, { "INVITED", "Invited", "InspectorAppFilterInvited" } }) do
         local key = def[1]
         filters[key] = Btn(f, def[3], def[2], (i - 1) * 172, -48, 166, function() filterMode = key; f.scrollFrame:SetVerticalScroll(0); Inspector_Applicants_RefreshUI() end)
         filters[key].caption = Inspector_UI_TabText(def[2]); Inspector_UI_StyleHeading(filters[key].label, 11)
     end
-    local card = Inspector_UI_MakeCard(f, { name = "InspectorAppListCard", x = 0, y = -82, w = W, h = 250 })
-    f.scrollFrame, f.content = Inspector_UI_MakeScrollFrame(card, { name = "InspectorAppScrollFrame", x = 0, y = 0, w = W, h = 250, contentH = 1 })
+    local listH = Inspector_UI.CONTENT_H - 254
+    local card = Inspector_UI_MakeCard(f, { name = "InspectorAppListCard", x = 0, y = -82, w = W, h = listH })
+    f.scrollFrame, f.content = Inspector_UI_MakeScrollFrame(card, { name = "InspectorAppScrollFrame", x = 0, y = 0, w = W, h = listH, contentH = 1 })
     f.emptyFrame = CreateFrame("Frame", nil, card); f.emptyFrame:SetAllPoints(card)
     Text(f.emptyFrame, "No applicants in this filter.", 100, -100, 310)
-    f.detail = Text(f, "Select an applicant", 0, -344, W, C.ACCENT)
+    f.detail = Text(f, "Select an applicant", 0, -(Inspector_UI.CONTENT_H - 160), W, C.ACCENT)
     local messageArea = CreateFrame("Frame", nil, f)
-    messageArea:SetSize(W, 76); messageArea:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -366); messageArea:EnableMouse(true)
+    messageArea:SetSize(W, 76); messageArea:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(Inspector_UI.CONTENT_H - 138)); messageArea:EnableMouse(true)
     f.message = Text(messageArea, "", 0, 0, W); f.message:SetWordWrap(true); f.message:SetHeight(76)
     messageArea:SetScript("OnEnter", function(self)
         local app = f.selectedApplicant; if not app then return end
@@ -112,15 +118,24 @@ function Inspector_Applicants_Build(parent)
     end)
     messageArea:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.actions = {}
-    for i, def in ipairs({ { "Inspect", Inspector_Applicants_Inspect }, { "Invite", Inspector_Applicants_Invite },
-        { "Whisper", Inspector_Applicants_Whisper }, { "Decline", Inspector_Applicants_Decline }, { "Remove", Inspector_Applicants_Remove } }) do
+    for i, def in ipairs({ { "Inspect", Inspector_Applicants_Inspect }, { "Invite", Inspector_Applicants_Invite, "primary" },
+        { "Whisper", Inspector_Applicants_Whisper }, { "Mark declined", Inspector_Applicants_Decline }, { "Remove", Inspector_Applicants_Remove, "danger" } }) do
         local action = def[2]
-        f.actions[i] = Btn(f, "InspectorApplicantAction_" .. i, def[1], (i - 1) * 103, -452, 98, function()
+        f.actions[i] = Btn(f, "InspectorApplicantAction_" .. i, def[1], (i - 1) * 103, -(Inspector_UI.CONTENT_H - 52), 98, function()
             if f.selectedApplicant then action(f.selectedApplicant.name) end
         end)
+        if def[3] then f.actions[i]:SetVariant(def[3]) end
     end
-    Text(f, "Listening preferences are in Settings > Recruitment.", 0, -488, W, C.TEXT_MUTED)
+    f.actions[4]:SetTooltip("Mark this applicant as declined in the queue.")
+    f.actions[5]:SetTooltip("Remove this applicant from the queue.")
+    Text(f, "Listening preferences are in Settings > Recruitment.", 0, -(Inspector_UI.CONTENT_H - 16), W, C.TEXT_SEC)
     Inspector_Applicants_RefreshUI(); return f
 end
+StaticPopupDialogs["INSPECTOR_CONFIRM_CLEAR_QUEUE"] = {
+    text = "Clear all %d applicants from the queue?",
+    button1 = "Clear queue", button2 = CANCEL or "Cancel",
+    OnAccept = function() selected = nil; Inspector_Applicants_Clear() end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
 Inspector_Shell_RegisterModule({ key = "applicants", label = "Applicant queue", icon = "Interface\\Icons\\INV_Misc_GroupLooking",
     onCreate = Inspector_Applicants_Build, onShow = Inspector_Applicants_RefreshUI })

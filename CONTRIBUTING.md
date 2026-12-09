@@ -67,6 +67,11 @@ handling, navigation, action availability, and layout constraints. They do not
 replace visual or server checks in the actual 3.3.5a client. Prefer Lua 5.1
 for client compatibility checks.
 
+The Python runner checks the UI in both densities, both themes, and three screen
+heights, including
+selection persistence, gear detail visibility, queue confirmation, keyboard field
+navigation, contrast, and scroll-content bounds.
+
 ## Report a bug
 
 Include the addon version, client build or fork, client language, relevant

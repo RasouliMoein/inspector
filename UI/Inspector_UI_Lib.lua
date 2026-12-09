@@ -16,13 +16,13 @@ local C = {
     BG_INPUT     = { r = 0.094, g = 0.094, b = 0.110, a = 1.00 },
     BG_HOVER     = { r = 0.204, g = 0.188, b = 0.247, a = 1.00 },
     BG_SELECTED  = { r = 0.216, g = 0.165, b = 0.310, a = 1.00 },
-    BORDER_BASE  = { r = 0.263, g = 0.251, b = 0.294, a = 1.00 },
+    BORDER_BASE  = { r = 0.459, g = 0.443, b = 0.506, a = 1.00 },
     BORDER_FOCUS = { r = 0.686, g = 0.529, b = 1.000, a = 1.00 },
     ACCENT       = { r = 0.957, g = 0.827, b = 0.369, a = 1.00 },
     PURPLE       = { r = 0.686, g = 0.529, b = 1.000, a = 1.00 },
     TEXT_PRIMARY = { r = 0.949, g = 0.941, b = 0.965, a = 1.00 },
     TEXT_SEC     = { r = 0.733, g = 0.714, b = 0.773, a = 1.00 },
-    TEXT_MUTED   = { r = 0.588, g = 0.565, b = 0.639, a = 1.00 },
+    TEXT_MUTED   = { r = 0.631, g = 0.612, b = 0.682, a = 1.00 },
     TEXT_ON_ACCENT = { r = 0.106, g = 0.094, b = 0.071, a = 1.00 },
     POSITIVE     = { r = 0.439, g = 0.816, b = 0.620, a = 1.00 },
     WARNING      = { r = 0.957, g = 0.753, b = 0.373, a = 1.00 },
@@ -43,6 +43,22 @@ function Inspector_UI_SetClassIcon(texture, class)
     if coords then texture:SetTexCoord(unpack(coords)) else texture:SetTexCoord(0, 1, 0, 1) end
 end
 local readableClassColors = {}
+-- Density is fixed for the lifetime of the built window. Settings applies it
+-- after a reload so lazy-built pages cannot mix old and new dimensions.
+local comfortable = false
+function Inspector_UI_IsComfortable() return comfortable end
+function Inspector_UI_FontSize(size) return size + (comfortable and 1 or 0) end
+function Inspector_UI_ApplyDensity()
+    comfortable = InspectorDB and InspectorDB.uiDensity == "comfortable" or false
+    Inspector_UI.SHELL_H = comfortable and 740 or 620
+    -- On smaller screens, spend less height on scrollable content rather than
+    -- scaling the entire Comfortable window down and losing its larger text.
+    local availableH = UIParent and UIParent:GetHeight()
+    if comfortable and availableH and availableH > 0 then
+        Inspector_UI.SHELL_H = math.max(620, math.min(740, availableH - 24))
+    end
+    Inspector_UI.CONTENT_H = Inspector_UI.SHELL_H - 116
+end
 local function Luminance(color)
     local function Linear(value) return value <= .04045 and value / 12.92 or ((value + .055) / 1.055) ^ 2.4 end
     return .2126 * Linear(color.r) + .7152 * Linear(color.g) + .0722 * Linear(color.b)
@@ -65,7 +81,7 @@ function Inspector_UI_MakeText(parent, name, layer, template)
     local fs = parent:CreateFontString(name, layer, template)
     local fontSize = template and string.find(template, "Large") and 18
         or (template and string.find(template, "Small") and 11 or 13)
-    fs:SetFont("Fonts\\ARIALN.TTF", fontSize, "")
+    fs:SetFont("Fonts\\ARIALN.TTF", Inspector_UI_FontSize(fontSize), "")
     fs:SetShadowOffset(0, 0)
     return fs
 end
@@ -189,6 +205,11 @@ function Inspector_UI_MakeButton(parent, opts)
     btn.label = label
     btn.fs = label
     btn.variant = opts.variant or "secondary"
+    local selectionBar = btn:CreateTexture(nil, "OVERLAY")
+    selectionBar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 0)
+    selectionBar:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 0)
+    selectionBar:SetHeight(2); selectionBar:SetTexture(UC(C.PURPLE)); selectionBar:Hide()
+    btn.selectionBar = selectionBar
     btn:SetText(opts.text or "")
 
     local function Paint(self)
@@ -207,8 +228,9 @@ function Inspector_UI_MakeButton(parent, opts)
         if self.pressed then bg, fg = C.BG_SELECTED, C.TEXT_PRIMARY end
         if self.labelColor then fg = self.labelColor end
         if self:IsEnabled() == 0 or self:IsEnabled() == false then
-            bg, bd, fg = C.BG_INPUT, C.BORDER_BASE, C.TEXT_MUTED
+            bg, bd, fg = C.BG_INPUT, self.selected and C.PURPLE or C.BORDER_BASE, C.TEXT_MUTED
         end
+        if self.selected then selectionBar:Show() else selectionBar:Hide() end
         self:SetBackdropColor(UC(bg))
         self:SetBackdropBorderColor(UC(bd))
         self.label:SetTextColor(UC(fg))
@@ -216,6 +238,8 @@ function Inspector_UI_MakeButton(parent, opts)
     function btn:SetSelected(selected) self.selected = selected == true; Paint(self) end
     function btn:SetVariant(variant) self.variant = variant; Paint(self) end
     function btn:SetLabelColor(color) self.labelColor = color; Paint(self) end
+    function btn:SetTooltip(tooltip) self.tooltip = tooltip end
+    btn.tooltip = opts.tooltip
     local enable, disable = btn.Enable, btn.Disable
     function btn:Enable() enable(self); Paint(self) end
     function btn:Disable() disable(self); self.pressed = false; Paint(self) end
@@ -232,14 +256,15 @@ function Inspector_UI_MakeButton(parent, opts)
     btn:SetScript("OnEnter", function(self)
         self.hovered = true
         Paint(self)
-        if opts.tooltip then
+        local tooltip = self.tooltip
+        if tooltip then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:ClearLines()
-            if type(opts.tooltip) == "table" then
-                GameTooltip:AddLine(opts.tooltip[1] or "", 1, 0.82, 0)
-                for i = 2, #opts.tooltip do GameTooltip:AddLine(opts.tooltip[i], 0.9, 0.9, 0.9) end
+            if type(tooltip) == "table" then
+                GameTooltip:AddLine(tooltip[1] or "", 1, 0.82, 0)
+                for i = 2, #tooltip do GameTooltip:AddLine(tooltip[i], 0.9, 0.9, 0.9, true) end
             else
-                GameTooltip:AddLine(tostring(opts.tooltip), 0.9, 0.9, 0.9)
+                GameTooltip:AddLine(tostring(tooltip), 0.9, 0.9, 0.9, true)
             end
             GameTooltip:Show()
         end
@@ -265,7 +290,7 @@ function Inspector_UI_MakeEditBox(parent, opts)
     if opts.x and opts.y then eb:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.x, opts.y) end
     eb:SetAutoFocus(false)
     eb:SetFontObject(opts.font or "GameFontHighlightSmall")
-    if not opts.font then eb:SetFont("Fonts\\ARIALN.TTF", 12, "") end
+    if not opts.font then eb:SetFont("Fonts\\ARIALN.TTF", Inspector_UI_FontSize(12), "") end
     eb:SetTextColor(UC(C.TEXT_PRIMARY))
     eb:SetTextInsets(6, 6, 2, 2)
     if opts.multiLine then eb:SetMultiLine(true) end
@@ -281,6 +306,20 @@ function Inspector_UI_MakeEditBox(parent, opts)
         Inspector_UI_Skin(eb, "editbox")
     end
     return eb
+end
+
+-- Native edit-box Tab traversal; Shift-Tab moves backwards without taking
+-- keyboard input away from the game when the fields are not focused.
+function Inspector_UI_LinkEditBoxes(fields)
+    for index, field in ipairs(fields) do
+        local position = index
+        field:SetScript("OnTabPressed", function(self)
+            self:ClearFocus()
+            local direction = IsShiftKeyDown() and -1 or 1
+            local nextField = fields[(position - 1 + direction) % #fields + 1]
+            nextField:SetFocus(); nextField:HighlightText()
+        end)
+    end
 end
 
 function Inspector_UI_MakeScrollEditBox(parent, opts)
@@ -307,8 +346,8 @@ function Inspector_UI_MakeScrollEditBox(parent, opts)
     eb:SetAutoFocus(false)
     eb:EnableMouse(true)
     eb:SetFontObject(opts.font or "GameFontHighlightSmall")
-    if not opts.font then eb:SetFont("Fonts\\ARIALN.TTF", 12, "") end
-    eb:SetTextColor(1, 1, 1, 1)
+    if not opts.font then eb:SetFont("Fonts\\ARIALN.TTF", Inspector_UI_FontSize(12), "") end
+    eb:SetTextColor(UC(C.TEXT_PRIMARY))
     eb:SetWidth(w - 34)
     eb:SetHeight(h - 12)
     eb:SetFrameLevel(sf:GetFrameLevel() + 2)
@@ -316,6 +355,7 @@ function Inspector_UI_MakeScrollEditBox(parent, opts)
     eb.isSettingText = false
     eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     eb:SetScript("OnEditFocusGained", function(self)
+        CloseDropdown()
         container:SetBackdropBorderColor(UC(C.BORDER_FOCUS))
     end)
     eb:SetScript("OnEditFocusLost", function(self)
@@ -432,7 +472,7 @@ function Inspector_UI_MakeCheckBox(parent, opts)
         textObj:ClearAllPoints()
     end
     textObj:SetPoint("LEFT", cb, "RIGHT", 6, 0)
-    textObj:SetFont("Fonts\\ARIALN.TTF", 11, "")
+    textObj:SetFont("Fonts\\ARIALN.TTF", Inspector_UI_FontSize(11), "")
     textObj:SetText(opts.label or "")
     textObj:SetTextColor(UC(C.TEXT_PRIMARY))
     cb.text = textObj
@@ -655,7 +695,17 @@ function Inspector_UI_MakeDropdown(parent, opts)
         end
         self:SetValue(self.value)
     end
-    function control:OpenMenu() CloseDropdown(self); openDropdown = self; menu:Show() end
+    function control:OpenMenu()
+        CloseDropdown(self); openDropdown = self
+        menu:ClearAllPoints()
+        local bottom = InspectorFrame and InspectorFrame:GetBottom()
+        if bottom and self:GetBottom() - menu:GetHeight() - 3 < bottom + Inspector_UI.FOOTER_H then
+            menu:SetPoint("BOTTOMLEFT", self, "TOPLEFT", 0, 3)
+        else
+            menu:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -3)
+        end
+        menu:Show()
+    end
     control:SetScript("OnHide", function() control:CloseMenu() end)
     control:SetOptions(opts.options or {}); control:SetValue(opts.value)
     return control

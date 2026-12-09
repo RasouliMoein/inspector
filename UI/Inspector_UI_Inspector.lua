@@ -290,6 +290,7 @@ local function SelectSubTab(id)
         end
     end
     for i, btn in ipairs(subTabBtns) do
+        btn:SetSelected(i == id)
         if i == id then
             btn.accentBar:Show()
             btn.label:SetTextColor(UC(C.TEXT_PRIMARY))
@@ -297,7 +298,7 @@ local function SelectSubTab(id)
             Inspector_UI_SetBorder(btn, UC(C.PURPLE))
         else
             btn.accentBar:Hide()
-            btn.label:SetTextColor(UC(C.TEXT_MUTED))
+            btn.label:SetTextColor(UC(C.TEXT_SEC))
             btn:SetBackdropColor(UC(C.BG_CARD))
             Inspector_UI_SetBorder(btn, UC(C.BORDER_BASE))
         end
@@ -345,6 +346,23 @@ local function ItemTooltip(self)
     GameTooltip:Show()
 end
 local gemMetadataPending, unresolvedGems = {}, false
+local selectedGearSlot
+local function UpdateGearDetails()
+    local page = subTabs[1]
+    if not page or not page.detailTitle then return end
+    local selectedRow = selectedGearSlot and tableRows[selectedGearSlot]
+    for id, row in pairs(tableRows) do
+        row:SetBackdropColor(UC(id == selectedGearSlot and C.BG_SELECTED or row.normalBG))
+        Inspector_UI_SetBorder(row, UC(id == selectedGearSlot and C.PURPLE or C.BG_DEEP))
+        row.status:SetTextColor(UC(id == selectedGearSlot and C.TEXT_PRIMARY or row.statusColor or C.TEXT_MUTED))
+    end
+    page.detailTitle:SetText(selectedRow and ((slotNames[selectedGearSlot] or "Equipment") .. " / " .. selectedRow.item:GetText()) or "Select equipment for audit details")
+    local details = selectedRow and (selectedRow.detail or "Inspect a player to check this slot.")
+        or "Click a gear row to read its issues. Hover gem and enchant icons for item details."
+    -- Audit strings also feed chat reports and contain their own colour codes;
+    -- let the selected-detail panel use the current theme's readable text.
+    page.detailText:SetText((details:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+end
 local function EnhancementTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines()
     if self.gemLink then GameTooltip:SetHyperlink(self.gemLink)
@@ -354,7 +372,7 @@ local function EnhancementTooltip(self)
 end
 local function EnhancementIcon(parent, name, x)
     local button = CreateFrame("Button", name, parent)
-    button:SetSize(18, 18); button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, 0)
+    button:SetSize(18, 18); button:SetPoint("LEFT", parent, "LEFT", x, 0)
     Inspector_UI.ApplyBackdrop(button)
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetSize(16, 16); button.icon:SetPoint("CENTER", button, "CENTER", 0, 0)
@@ -417,25 +435,35 @@ gemEvents:SetScript("OnUpdate", function(self, elapsed)
 end)
 local function BuildGear(parent)
     local f = Page(parent, "InspectorTab_Table")
-    Text(f, "EQUIPMENT", 24, -2, 200, C.TEXT_MUTED)
-    Text(f, "iLvl", 232, -2, 30, C.TEXT_MUTED)
-    Text(f, "ENCHANT", 268, -2, 126, C.TEXT_MUTED)
-    Text(f, "GEMS", 398, -2, 76, C.TEXT_MUTED)
+    Text(f, "EQUIPMENT", 24, -2, 188, C.TEXT_SEC)
+    Text(f, "iLvl", 220, -2, 30, C.TEXT_SEC)
+    Text(f, "ENCHANT", 256, -2, 116, C.TEXT_SEC)
+    Text(f, "GEMS", 380, -2, 76, C.TEXT_SEC)
+    local rowH = Inspector_UI_IsComfortable() and 26 or 20
+    f.scroll, f.content = Inspector_UI_MakeScrollFrame(f, { name = "InspectorGearScroll", x = 0, y = -22,
+        w = W, h = parent:GetHeight() - 96, contentH = #Inspector_GSSlotIds * rowH })
+    local detail = Inspector_UI_MakeCard(f, { name = "InspectorGearDetails", x = 0, y = -(parent:GetHeight() - 64), w = W, h = 64 })
+    f.detailTitle = Text(detail, "Select equipment for audit details", 8, -5, W - 16, C.ACCENT)
+    f.detailText = Text(detail, "Click a gear row to read its issues. Hover gem and enchant icons for item details.", 8, -22, W - 16, C.TEXT_SEC)
+    f.detailText:SetWordWrap(true); f.detailText:SetHeight(38)
     local shortSlots = { [3] = "Shldr", [13] = "Trk 1", [14] = "Trk 2", [16] = "Main", [17] = "Off" }
     for i, id in ipairs(Inspector_GSSlotIds) do
-        local row = CreateFrame("Button", "InspectorRow_" .. id, f)
-        row:SetSize(W, 19); row:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -22 - (i - 1) * 20)
-        Inspector_UI.ApplyBackdrop(row, i % 2 == 0 and C.BG_CARD or C.BG_DEEP, C.BG_DEEP)
+        local slotID = id
+        local row = CreateFrame("Button", "InspectorRow_" .. id, f.content)
+        row:SetSize(W - 24, rowH - 1); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -(i - 1) * rowH)
+        row.normalBG = i % 2 == 0 and C.BG_CARD or C.BG_DEEP
+        Inspector_UI.ApplyBackdrop(row, row.normalBG, C.BG_DEEP)
         row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(18, 18)
         row.icon:SetPoint("LEFT", row, "LEFT", 2, 0)
         row.slot = Text(row, shortSlots[id] or slotNames[id], 24, -3, 42, C.TEXT_MUTED)
-        row.item = Text(row, "Empty", 68, -3, 160)
-        row.ilvl = Text(row, "--", 232, -3, 30, C.TEXT_SEC)
-        row.enchant = EnhancementIcon(row, "InspectorEnchant_" .. id, 268)
-        row.enchantText = Text(row, "--", 290, -3, 104)
+        row.item = Text(row, "Empty", 68, -3, 148)
+        row.ilvl = Text(row, "--", 220, -3, 30, C.TEXT_SEC)
+        row.enchant = EnhancementIcon(row, "InspectorEnchant_" .. id, 256)
+        row.enchantText = Text(row, "--", 278, -3, 98)
         row.gemButtons = {}
-        for gem = 1, 4 do row.gemButtons[gem] = EnhancementIcon(row, "InspectorGem_" .. id .. "_" .. gem, 398 + (gem - 1) * 19); row.gemButtons[gem]:Hide() end
-        row.status = Text(row, "", 481, -3, 29)
+        for gem = 1, 4 do row.gemButtons[gem] = EnhancementIcon(row, "InspectorGem_" .. id .. "_" .. gem, 380 + (gem - 1) * 19); row.gemButtons[gem]:Hide() end
+        row.status = Text(row, "", 459, -3, 27)
+        row:SetScript("OnClick", function() selectedGearSlot = slotID; UpdateGearDetails() end)
         row:SetScript("OnEnter", ItemTooltip); row:SetScript("OnLeave", function() GameTooltip:Hide() end)
         tableRows[id] = row
     end
@@ -521,7 +549,7 @@ local function BuildExperience(parent)
     f.scroll, f.content = Inspector_UI_MakeScrollFrame(f, { name = "InspectorAchievementScroll",
         x = 0, y = -100, w = W, h = parent:GetHeight() - 100, contentH = 1 })
     local function NewRow(name, label)
-        local row = CreateFrame("Button", name, f.content); row:SetSize(W - 26, 22)
+        local row = CreateFrame("Button", name, f.content); row:SetSize(W - 26, Inspector_UI_IsComfortable() and 27 or 22)
         Inspector_UI.ApplyBackdrop(row, C.BG_CARD, C.BG_DEEP)
         row.label = Text(row, label, 4, -4, 228)
         row.value = Text(row, "Not checked", 270, -4, 115)
@@ -585,13 +613,14 @@ function Inspector_Inspector_UpdateAchievements(snapshot)
         f.stateFS:SetText(snapshot and snapshot.message or "Inspect a player to check their raid record.")
     end
     local visible = 0
+    local rowH = Inspector_UI_IsComfortable() and 28 or 23
     local function Matches(raid, critical)
         return achievementFilter == "ALL" or (achievementFilter == "CRITICAL" and critical)
             or achievementFilter == raid
     end
     local function Place(row, show)
         if show then
-            row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -visible * 23)
+            row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -visible * rowH)
             row.snapshot = snapshot; visible = visible + 1; row:Show()
         else row:Hide() end
     end
@@ -617,7 +646,7 @@ function Inspector_Inspector_UpdateAchievements(snapshot)
             else row.status[mode]:Hide(); row.dates[mode]:Hide() end
         end
     end
-    f.content:SetHeight(math.max(1, visible * 23))
+    f.content:SetHeight(math.max(1, visible * rowH))
     UpdateStatistics()
 end
 
@@ -720,6 +749,7 @@ UpdateStatistics = function()
     f.content:SetHeight(math.max(1, count * STAT_ROW_H))
 end
 local function BuildStatistics(parent)
+    STAT_ROW_H = Inspector_UI_IsComfortable() and 27 or 21
     local f = Page(parent, "InspectorTab_Statistics")
     f.titleFS = Text(f, "Statistics", 4, -4, W - 110, C.ACCENT)
     Inspector_UI_StyleHeading(f.titleFS, 13)
@@ -791,7 +821,7 @@ function Inspector_Inspector_Build(parent)
     Inspector_UI_SetClassIcon(root.classIcon)
     root.nameFS = Text(header, "Select a player", 32, -7, 206, C.ACCENT)
     Inspector_UI_StyleHeading(root.nameFS, 13)
-    root.infoFS = Text(header, "Gear, enhancements, tier sets, and raid history", 8, -25, W - 16, C.TEXT_SEC)
+    root.infoFS = Text(header, "Gear, tier sets, and raid history", 8, -25, 230, C.TEXT_SEC)
     root.btnTarget = Button(header, "InspectorBtnTarget", "Inspect target", 8, -42, 112, function() Inspector_TryInspect("target", IsShiftKeyDown()) end, "primary")
     root.btnSelf = Button(header, "InspectorBtnSelf", "Self", 126, -42, 56, function() Inspector_TryInspect("player") end)
     root.btnRefresh = Button(header, "InspectorBtnRefresh", "Refresh", 188, -42, 76, function()
@@ -799,7 +829,7 @@ function Inspector_Inspector_Build(parent)
         if unit then Inspector_TryInspect(unit, true) else Inspector_SetStatus("Target the inspected player to refresh.") end
     end)
     root.btnReport = Button(header, "InspectorBtnReport", "Report", 270, -42, 72, Inspector_OpenReportDialog)
-    for _, def in ipairs({ { "cardGS", 244, -7, 130 }, { "cardIlvl", 382, -7, 120 }, { "cardAudit", 354, -48, 148 } }) do
+    for _, def in ipairs({ { "cardGS", 244, -7, 130 }, { "cardIlvl", 382, -7, 120 }, { "cardAudit", 244, -25, 258 } }) do
         local card = { valFS = Text(header, "--", def[2], def[3], def[4], C.TEXT_PRIMARY) }
         function card:SetCardValue(value) self.valFS:SetText(tostring(value or "--")) end
         root[def[1]] = card
@@ -872,7 +902,10 @@ function Inspector_UpdateDisplay(data)
     end
     f.cardGS:SetCardValue(data.scoreAvailable and ("GS " .. tostring(data.gs or 0)) or "GS unavailable")
     f.cardIlvl:SetCardValue(string.format("iLvl %.1f", data.avgIlvl or 0))
-    f.cardAudit:SetCardValue(data.isPartial and "Loading..." or string.format("%d ench / %d gem", data.missingEnchants or 0, data.missingGems or 0))
+    local missingEnchants, missingGems = data.missingEnchants or 0, data.missingGems or 0
+    f.cardAudit:SetCardValue(data.isPartial and "Loading..." or ((missingEnchants + missingGems == 0)
+        and (#ExtraGemIssues(data) > 0 and "Gems need attention" or "Enchants / sockets OK")
+        or string.format("Missing: %d enchants / %d sockets", missingEnchants, missingGems)))
     for _, id in ipairs(Inspector_GSSlotIds) do
         local row, score = tableRows[id], data.slotScores and data.slotScores[id]
         local link = score and score.link
@@ -887,18 +920,20 @@ function Inspector_UpdateDisplay(data)
         row.icon:SetTexture(texture); row.ilvl:SetText(score and score.itemLevel or "--")
         local issues = {}
         if pvp and pvp.isPvP then table.insert(issues, "PvP") end
-        if ench and ench.missing then table.insert(issues, "No ench") end
+        if ench and ench.missing then table.insert(issues, "Missing enchant") end
         if gem then
-            if (gem.missing or 0) > 0 then table.insert(issues, gem.missing .. " empty") end
-            if gem.metaInactive then table.insert(issues, "Meta") end
-            if gem.missingBuckle then table.insert(issues, "Buckle") end
-            if (gem.lowTierGems or 0) > 0 then table.insert(issues, "Low gems") end
+            if (gem.missing or 0) > 0 then table.insert(issues, gem.missing .. " empty sockets") end
+            if gem.metaInactive then table.insert(issues, "Inactive meta") end
+            if gem.missingBuckle then table.insert(issues, "Missing belt buckle") end
+            if (gem.lowTierGems or 0) > 0 then table.insert(issues, "Low-tier gems") end
         end
-        row.status:SetText(link and (not name and "..." or (pvp and pvp.isPvP and "PvP" or (#issues > 0 and "!" or "OK"))) or "--")
-        row.status:SetTextColor(UC(not link and C.TEXT_MUTED or (not name and C.PURPLE or (pvp and pvp.isPvP and C.DANGER or (#issues > 0 and C.WARNING or C.POSITIVE)))))
-        row.detail = (#issues > 0 and table.concat(issues, ", ") or "No audit issues") .. "\n"
-            .. (ench and ench.enchantText or "") .. "\n" .. (gem and gem.gemText or "")
+        local pending = link and (not name or data.isPartial)
+        row.status:SetText(link and (pending and "..." or (pvp and pvp.isPvP and "PvP" or (#issues > 0 and "!" or "OK"))) or "--")
+        row.statusColor = not link and C.TEXT_MUTED or (pending and C.PURPLE or (pvp and pvp.isPvP and C.DANGER or (#issues > 0 and C.WARNING or C.POSITIVE)))
+        row.detail = (not link and "Empty equipment slot" or (data.isPartial and "Audit still loading" or (#issues > 0 and table.concat(issues, ", ") or "No audit issues")))
+            .. (ench and ench.enchantText and ("\n" .. ench.enchantText) or "") .. (gem and gem.gemText and (" / " .. gem.gemText) or "")
     end
+    UpdateGearDetails()
     UpdateGearEnhancements(data)
     for id, btn in pairs(paperdollSlots) do
         local score = data.slotScores and data.slotScores[id]; btn.link = score and score.link

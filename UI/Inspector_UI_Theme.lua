@@ -26,7 +26,7 @@ Inspector_UI_Themes = {
     },
     {
         key = "wotlk", label = "Wrath of the Lich King",
-        description = "Icecrown frost: ice-blue accents, frozen textures, Cinzel Decorative headings.",
+        description = "Ice-blue accents, frozen textures, and a decorative title.",
         -- Icecrown palette from the Mirmidones guild site (void, Frostmourne blue, frost grey).
         palette = {
             BG_DEEP        = Hex("#0A0C11"),
@@ -35,13 +35,13 @@ Inspector_UI_Themes = {
             BG_INPUT       = Hex("#06090E", .95),
             BG_HOVER       = Hex("#1B2C40"),
             BG_SELECTED    = Hex("#1D3A5A"),
-            BORDER_BASE    = Hex("#22364D"),
+            BORDER_BASE    = Hex("#526B84"),
             BORDER_FOCUS   = Hex("#8CCBFF"),
-            ACCENT         = Hex("#4C99E0"),
+            ACCENT         = Hex("#61A7E5"),
             PURPLE         = Hex("#8CCBFF"),
             TEXT_PRIMARY   = Hex("#E6EEF5"),
             TEXT_SEC       = Hex("#AEBDC9"),
-            TEXT_MUTED     = Hex("#7D8D9C"),
+            TEXT_MUTED     = Hex("#96A5B4"),
             TEXT_ON_ACCENT = Hex("#05080D"),
             POSITIVE       = Hex("#86C92E"),
             WARNING        = Hex("#E8B04A"),
@@ -98,22 +98,23 @@ local function HeadingFontReady()
     return headingFontReady
 end
 
--- Headings, titles and tabs: the theme font with a soft glow. No-op in themes
--- without a heading font, so the default look is unchanged.
-function Inspector_UI_StyleHeading(fs, size)
-    if not fs or not HeadingFontReady() then return fs end
-    fs:SetFont(active.headingFont, size or 12, "")
+-- Functional headings use the same readable font in both themes. Reserve the
+-- decorative font and glow for the window title.
+function Inspector_UI_StyleHeading(fs, size, decorative)
+    if not fs then return fs end
+    local themed = decorative and HeadingFontReady()
+    fs:SetFont(themed and active.headingFont or "Fonts\\ARIALN.TTF", Inspector_UI_FontSize(size or 12), "")
+    fs:SetShadowOffset(0, 0)
     local glow = active.headingGlow
-    if glow and fs.SetShadowColor then
+    if themed and glow and fs.SetShadowColor then
         fs:SetShadowColor(glow.r, glow.g, glow.b, glow.a)
         fs:SetShadowOffset(1, -1)
     end
     return fs
 end
 
--- Tab captions, uppercased like the guild site's menu where the theme asks for it.
+-- Use sentence case for functional labels in both themes.
 function Inspector_UI_TabText(text)
-    if active.uppercaseTabs and HeadingFontReady() then return string.upper(text or "") end
     return text
 end
 
@@ -121,7 +122,7 @@ end
 function Inspector_UI_StyleTab(button, text, size)
     if not button then return button end
     button:SetText(Inspector_UI_TabText(text))
-    Inspector_UI_StyleHeading(button.label, size)
+    Inspector_UI_StyleHeading(button.label, math.max(11, size or 11))
     return button
 end
 

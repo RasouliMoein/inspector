@@ -178,6 +178,9 @@ end
 function Inspector_CreateFrame()
     if InspectorFrame then return end
 
+    Inspector_UI_ApplyDensity()
+    SHELL_H = Inspector_UI.SHELL_H
+
     local f = CreateFrame("Frame", "InspectorFrame", UIParent)
     f:SetSize(SHELL_W, SHELL_H)
     f:SetFrameStrata("DIALOG")
@@ -241,7 +244,7 @@ function Inspector_CreateFrame()
     local titleFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontNormal")
     titleFS:SetPoint("LEFT", suiteIcon, "RIGHT", 10, 0)
     titleFS:SetText(Inspector_UI_AccentStr("INSPECTOR"))
-    Inspector_UI_StyleHeading(titleFS, 15)
+    Inspector_UI_StyleHeading(titleFS, 15, true)
     f.titleFS = titleFS
 
     local pageFS = Inspector_UI_MakeText(titleBar, nil, "OVERLAY", "GameFontHighlight")

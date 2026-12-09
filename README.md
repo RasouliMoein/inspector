@@ -46,16 +46,23 @@ applicants from one in-game window.
 
 - **Themes** - Choose the window's look under Settings > Display > Appearance.
   **Default** is the original dark interface. **Wrath of the Lich King** uses an
-  Icecrown frost palette, frozen textures, and Cinzel Decorative headings.
+  Icecrown frost palette, frozen textures, and a Cinzel Decorative title.
+  Navigation and functional labels use the same readable font in both themes.
   Changing theme reloads the interface.
-- **Compact interface** - A 530 x 620 window with horizontal navigation. All
-  17 audited equipment slots fit without scrolling. Recruitment uses Compose
+- **Readable interface** - Choose Compact (530 x 620) or Comfortable (530 x 740)
+  in Settings > Display > UI density. Comfortable adapts its height on smaller
+  screens and adds larger text, roomier rows,
+  and more space for applicant lists and announcement previews. Density changes
+  reload the interface. Gear rows scroll; click one to read its audit details.
+  Selected controls retain their selection marker through hover. Recruitment uses Compose
   and Options & templates pages with a persistent preview and send controls.
 - **Tier set tracking** - Inspection shows equipped T9/T10 counts and matching
   2-piece/4-piece thresholds in separate T9 and T10 cards. Hover for individual sets. Both
   T9 factions and all upgrade ranks are included; mixed spec sets stay separate.
 - **Class-only recruitment** - Click Mage, Hunter, or any other class for any
-  spec; refine the selected class with the spec buttons below. Role counts remain independent.
+  spec; use the separate Specializations selector and spec buttons to refine
+  your needs. Browsing that selector does not change recruitment selections.
+  Role counts remain independent.
 - **Combined raid experience** - Achievements and recorded boss kills share the
   Experience tab. Switch 10/25-player records; normal and heroic rows stay distinct.
   Unavailable statistics remain labeled unavailable.
@@ -76,8 +83,10 @@ applicants from one in-game window.
   once or run a timed broadcast with an optional stop when the group is full.
 - **Applicant queue** — Capture recruitment whispers, infer class, role, and
   reported GearScore, then inspect, invite, reply, or decline from the queue.
+  Invite is emphasized; clearing the whole queue requires confirmation.
 - **Raid group manager** - Open the Raid tab or `/ins raid` to see all eight
-  groups and up to 40 members without scrolling. Select a member, then a group
+  groups and up to 40 members. Compact fits them without scrolling; Comfortable
+  uses larger rows in a scrollable roster. Select a member, then a group
   header or empty slot to move them. Select Swap, then another member to exchange
   players between groups, including full groups. Requires raid leader/assistant;
   changes pause during combat and wait for server roster confirmation.

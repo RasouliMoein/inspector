@@ -134,12 +134,20 @@ function CreateFrame(kind, name, parent, template)
     return widget
 end
 UIParent = CreateFrame("Frame", "UIParent")
-UIParent:SetSize(1366, 768)
+local initialScreenH = INSPECTOR_TEST_HEIGHT or 768
+UIParent:SetSize(1366, initialScreenH)
 WorldFrame = UIParent
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
 Minimap:SetSize(140, 140)
 GameTooltip = CreateFrame("GameTooltip", "GameTooltip", UIParent)
 UISpecialFrames, SlashCmdList, StaticPopupDialogs = {}, {}, {}
+local lastPopup, reloadCalls
+reloadCalls = 0
+function StaticPopup_Show(which, arg1, arg2, data)
+    lastPopup = { which = which, arg1 = arg1, arg2 = arg2, data = data }
+    return lastPopup
+end
+function ReloadUI() reloadCalls = reloadCalls + 1 end
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) messages[#messages + 1] = text end }
 tinsert, wipe = table.insert, function(t) for k in pairs(t) do t[k] = nil end end
 PlaySound, NotifyInspect, ClearInspectPlayer = noop, noop, noop
@@ -189,7 +197,10 @@ for line in io.lines("Inspector.toc") do
     local path = line:match("^%s*(.-)%s*$")
     if path ~= "" and path:sub(1, 1) ~= "#" then dofile((path:gsub("\\", "/"))) end
 end
+local testDensity, testTheme = INSPECTOR_TEST_DENSITY or "compact", INSPECTOR_TEST_THEME or "default"
+InspectorDB = { uiDensity = testDensity, theme = testTheme }
 Inspector_InitSavedVars()
+Inspector_UI_ApplyTheme(InspectorDB.theme)
 Inspector_CreateFrame()
 InspectorFrame:Show()
 assert(#messages == 0, table.concat(messages, "\n"))
@@ -227,6 +238,10 @@ for id = 1, 4 do
     assert(_G["InspectorSubTabBtn_" .. id].accentBar:IsShown())
 end
 click(InspectorSubTabBtn_1)
+InspectorSubTabBtn_1.scripts.OnEnter(InspectorSubTabBtn_1)
+InspectorSubTabBtn_1.scripts.OnLeave(InspectorSubTabBtn_1)
+assert(InspectorSubTabBtn_1.selected and InspectorSubTabBtn_1.selectionBar:IsShown(), "hover erased the active inspection tab")
+assert(InspectorSubTabBtn_1.bg[1] == Inspector_UI.C.BG_SELECTED.r)
 local data = { guid = "Player-A", unitToken = "target", playerName = "Samplemage", playerClass = "MAGE",
     playerLevel = 80, guildName = "Midnight Assembly", faction = "Alliance", talentSpec = "Fire (18/53/0)",
     gs = 5820, scoreAvailable = true, avgIlvl = 264, equippedCount = 17, pvpCount = 0, totalResil = 0,
@@ -238,6 +253,14 @@ Inspector_LockInspectUnit("target")
 InspectorCache[data.guid] = data
 Inspector_UpdateDisplay(data)
 Inspector_EnableButton(true)
+click(InspectorRow_1)
+assert(InspectorTab_Table.detailText:GetText():find("+30 Spell Power", 1, true), "selected gear details were hidden in a tooltip")
+data.missingEnchants, data.missingGems = 2, 3
+Inspector_UpdateDisplay(data)
+assert(InspectorModuleInspector.cardAudit.valFS:GetText() == "Missing: 2 enchants / 3 sockets")
+assert(InspectorModuleInspector.cardAudit.valFS:GetStringWidth() <= InspectorModuleInspector.cardAudit.valFS:GetWidth(), "audit summary is clipped")
+data.missingEnchants, data.missingGems = 0, 0
+Inspector_UpdateDisplay(data)
 assert(InspectorBtnRefresh.enabled and InspectorBtnReport.enabled)
 assert(InspectorTierCard_9 and InspectorTierCard_10)
 Inspector_Achievements_Request("target")
@@ -300,6 +323,7 @@ Inspector_UpdateDisplay(data)
 Inspector_EnableButton(true)
 assert(not InspectorBtnReport.enabled and not InspectorBtnReject.enabled, "partial audit enabled reporting or rejection")
 assert(InspectorModuleInspector.cardAudit.valFS:GetText() == "Loading...")
+assert(InspectorRow_1.status:GetText() == "..." and InspectorTab_Table.detailText:GetText():find("loading", 1, true), "partial equipment was presented as a completed audit")
 data.isPartial = false
 Inspector_UpdateDisplay(data)
 Inspector_EnableButton(true)
@@ -311,12 +335,28 @@ InspectorApplicantQueue = { { id = 1, name = "Longplayername", class = "MAGE", s
     rawMsg = "5.8k fire mage, ready for ICC. |cffff0000hello|r", claimedGS = 5800, time = 15, status = "NEW" } }
 Inspector_Applicants_RefreshUI()
 assert(InspectorAppRow_1:IsShown() and not InspectorApplicantsModuleRoot.emptyFrame:IsShown())
+click(InspectorAppBtnClear)
+assert(lastPopup.which == "INSPECTOR_CONFIRM_CLEAR_QUEUE" and #InspectorApplicantQueue == 1, "queue cleared before confirmation")
+assert(InspectorApplicantAction_2.variant == "primary" and InspectorApplicantAction_5.variant == "danger")
+StaticPopupDialogs[lastPopup.which].OnAccept(lastPopup)
+assert(#InspectorApplicantQueue == 0 and not InspectorApplicantAction_2.enabled)
 Inspector_Shell_SetNavBadge("applicants", 12)
 assert(InspectorNavBtn_applicants.badge:GetText() == "12")
 Inspector_Shell_ActivateModule("settings")
 local oldLocked = InspectorDB.locked
 click(InspectorSetCB_locked)
 assert(InspectorDB.locked ~= oldLocked and InspectorSetCB_locked:GetChecked() == 1)
+local alternateDensity = testDensity == "compact" and "comfortable" or "compact"
+selectOption(InspectorSetDensity, alternateDensity)
+assert(InspectorDB.uiDensity == testDensity and lastPopup.which == "INSPECTOR_CONFIRM_DENSITY")
+local densityMenu = InspectorSetDensity.menu
+StaticPopupDialogs[lastPopup.which].OnCancel(lastPopup)
+assert(InspectorSetDensity.value == testDensity)
+selectOption(InspectorSetDensity, alternateDensity)
+StaticPopupDialogs[lastPopup.which].OnAccept(lastPopup)
+assert(InspectorDB.uiDensity == alternateDensity and reloadCalls == 1)
+assert(Inspector_UI_IsComfortable() == (testDensity == "comfortable"), "density changed under already-built pages")
+InspectorDB.uiDensity = testDensity
 Inspector_Shell_ActivateModule("advertiser")
 selectOption(InspectorRecruitPreset, 2)
 assert(InspectorDB.ad.presetIndex == 2)
@@ -329,7 +369,11 @@ local function contained(child, parent)
         "layout overflow: " .. tostring(child.name))
 end
 contained(InspectorContentArea, InspectorFrame)
-assert(InspectorFrame:GetWidth() == 530 and InspectorFrame:GetHeight() == 620)
+local expectedHeight = testDensity == "comfortable" and math.max(620, math.min(740, initialScreenH - 24)) or 620
+assert(InspectorFrame:GetWidth() == 530 and InspectorFrame:GetHeight() == expectedHeight)
+contained(InspectorGearScroll, InspectorTab_Table)
+contained(InspectorGearDetails, InspectorTab_Table)
+contained(densityMenu, InspectorFrame)
 for _, name in ipairs({ "InspectorTargetHeaderCard", "InspectorSubTabContainer", "InspectorSubTabBtn_4" }) do contained(_G[name], InspectorModuleInspector) end
 for _, name in ipairs({ "InspectorRecruitPage_1", "InspectorRecruitPage_2", "InspectorAdCardPreview", "InspectorAdAuto", "InspectorAdSendNow" }) do contained(_G[name], InspectorModuleAdvertiser) end
 for _, name in ipairs({ "InspectorAppHeaderCard", "InspectorAppListCard" }) do contained(_G[name], InspectorApplicantsModuleRoot) end
@@ -339,7 +383,9 @@ contained(InspectorAchievementRow_lk_hc.status[2], InspectorAchievementRow_lk_hc
 contained(InspectorBtnTarget, InspectorTargetHeaderCard)
 contained(InspectorBtnRejectKick, InspectorTab_Report)
 contained(InspectorAppChkSound.text, InspectorModuleSettings)
-for _, id in ipairs(Inspector_GSSlotIds) do contained(_G["InspectorRow_" .. id], InspectorTab_Table) end
+for _, id in ipairs(Inspector_GSSlotIds) do contained(_G["InspectorRow_" .. id], InspectorGearScrollContent) end
+assert(InspectorGearScroll:GetVerticalScrollRange() > 0, "last gear rows cannot be reached by scrolling")
+assert(InspectorRow_1:GetHeight() >= (testDensity == "comfortable" and 25 or 19))
 for i = 1, 5 do contained(_G["InspectorApplicantAction_" .. i], InspectorApplicantsModuleRoot) end
 for _, def in ipairs(Inspector_RecruitClasses) do contained(_G["InspectorClass_" .. def[1]], InspectorRecruitPage_1) end
 click(InspectorClass_MAGE)
@@ -348,6 +394,20 @@ assert(Inspector_FormatAdvertiserMessage():find("Mage", 1, true))
 click(InspectorSpec_fmage)
 assert(not InspectorDB.ad.selectedClasses.MAGE and InspectorDB.ad.selectedSpecs.fmage)
 assert(Inspector_FormatAdvertiserMessage():find("Fire", 1, true))
+local savedAnnouncement = Inspector_FormatAdvertiserMessage()
+selectOption(InspectorRecruitSpecClass, "WARRIOR")
+assert(Inspector_FormatAdvertiserMessage() == savedAnnouncement, "browsing specializations changed recruitment needs")
+assert(InspectorRecruitSpecClass.value == "WARRIOR")
+contained(InspectorRecruitSpecClass.menu, InspectorFrame)
+selectOption(InspectorRecruitSpecClass, "MAGE")
+InspectorAdInput_raidName:SetFocus()
+InspectorAdInput_raidName.scripts.OnTabPressed(InspectorAdInput_raidName)
+assert(InspectorAdInput_minGS:HasFocus() and not InspectorAdInput_raidName:HasFocus())
+local originalShift = IsShiftKeyDown
+IsShiftKeyDown = function() return true end
+InspectorAdInput_minGS.scripts.OnTabPressed(InspectorAdInput_minGS)
+assert(InspectorAdInput_raidName:HasFocus() and not InspectorAdInput_minGS:HasFocus())
+InspectorAdInput_raidName:ClearFocus(); IsShiftKeyDown = originalShift
 for i = 1, 2 do
     click(_G["InspectorRecruitTab_" .. i]); assert(_G["InspectorRecruitPage_" .. i]:IsShown())
     assert(InspectorAdCardPreview:IsShown() and InspectorAdSendNow:IsShown())
@@ -396,9 +456,13 @@ SlashCmdList.INSPECTOR("raid")
 assert(InspectorModuleRaid:IsShown() and Inspector_GetCurrentData() == data)
 for i = 1, 8 do
     local card = _G["InspectorRaidGroup_" .. i]
-    contained(card, InspectorModuleRaid)
+    contained(card, InspectorModuleRaid.content or InspectorModuleRaid)
     assert(_G["InspectorRaidGroupHeader_" .. i]:GetText() == "Group " .. i .. "   5/5")
     for slot = 1, 5 do contained(_G["InspectorRaidMember_" .. i .. "_" .. slot], card) end
+end
+if testDensity == "comfortable" then
+    contained(InspectorRaidScroll, InspectorModuleRaid)
+    assert(InspectorRaidScroll:GetVerticalScrollRange() > 0 and InspectorRaidMember_1_1:GetHeight() >= 24)
 end
 for _, key in ipairs({ "inspector", "advertiser", "applicants", "raid", "settings" }) do contained(_G["InspectorNavBtn_" .. key], InspectorNavRail) end
 contained(InspectorRaidSwap, InspectorModuleRaid)
@@ -471,7 +535,7 @@ data.auditData, data.lowTierGems = originalAudit, originalLowTier
 -- The key raid record fits its viewport, with kills merged into achievement rows.
 click(InspectorSubTabBtn_3)
 selectOption(InspectorExperienceRaid, "CRITICAL")
-assert(InspectorAchievementScroll:GetVerticalScrollRange() == 0)
+if initialScreenH >= 768 then assert(InspectorAchievementScroll:GetVerticalScrollRange() == 0) end
 assert(not InspectorStatisticRow_lichking:IsShown() and InspectorAchievementRow_lk.kills:GetText() == "12 kills")
 -- Moving through tabs and refreshing metadata preserves model rotation.
 click(InspectorSubTabBtn_2)
@@ -572,7 +636,9 @@ local function contrast(a, b)
 end
 local colors = Inspector_UI.C
 for _, text in ipairs({ colors.TEXT_PRIMARY, colors.TEXT_SEC, colors.TEXT_MUTED }) do
-    assert(contrast(text, colors.BG_CARD) >= 4.5, "normal card text has insufficient contrast")
+    for _, background in ipairs({ colors.BG_CARD, colors.BG_SELECTED, colors.BG_HOVER }) do
+        assert(contrast(text, background) >= 4.5, "card text has insufficient contrast")
+    end
 end
 for class in pairs(Inspector_ClassColors) do
     for _, background in ipairs({ colors.BG_CARD, colors.BG_SELECTED, colors.BG_HOVER }) do
@@ -580,6 +646,8 @@ for class in pairs(Inspector_ClassColors) do
     end
 end
 assert(contrast(colors.TEXT_ON_ACCENT, colors.ACCENT) >= 7, "primary action text has insufficient contrast")
+assert(contrast(colors.BORDER_BASE, colors.BG_INPUT) >= 3, "input outline is difficult to see")
+assert(InspectorSubTabBtn_1.label.fontSize >= (testDensity == "comfortable" and 12 or 11))
 InspectorBtnTarget.scripts.OnMouseDown(InspectorBtnTarget)
 InspectorBtnTarget:Disable()
 assert(not InspectorBtnTarget.pressed and not InspectorBtnTarget.enabled)
@@ -596,7 +664,7 @@ assert(not next(InspectorDB.ad.selectedSpecs) and not next(InspectorDB.ad.roleCo
 InspectorDB.ad.selectedSpecs, InspectorDB.ad.roleCounts, InspectorDB.ad.reserves = savedSpecs, savedRoles, savedReserves
 -- Edited or older profiles are normalized before controls and timers use them.
 local savedDB = InspectorDB
-InspectorDB = { schemaVersion = 1, minimapAngle = 0/0, x = math.huge, y = 10,
+InspectorDB = { schemaVersion = 1, minimapAngle = 0/0, x = math.huge, y = 10, uiDensity = "invalid",
     ad = { interval = math.huge, maxSize = "bad", reserveType = "Primo", selectedSpecs = {}, selectedClasses = {},
         roleCounts = { tank = -2, heal = "3", rdps = math.huge } }, queue = "bad" }
 Inspector_InitSavedVars()
@@ -605,6 +673,7 @@ assert(InspectorDB.ad.roleCounts.tank == 0 and InspectorDB.ad.roleCounts.heal ==
 assert(InspectorDB.ad.reserves.primo and not InspectorDB.ad.reserves.bop)
 assert(not next(InspectorDB.ad.selectedSpecs) and type(InspectorDB.queue) == "table")
 assert(InspectorDB.minimapAngle == 215 and InspectorDB.x == nil and InspectorDB.y == nil)
+assert(InspectorDB.uiDensity == "compact")
 InspectorDB = savedDB
 assert(#messages == 0, table.concat(messages, "\n"))
-print("PASS native UI: all modules and sub-tabs, selected controls, loading states, action availability, layout bounds, and small-screen scaling")
+print("PASS native UI (" .. testDensity .. ", " .. testTheme .. ", height " .. initialScreenH .. "): navigation, readable details, recruitment, confirmations, layout bounds, and small-screen scaling")

@@ -87,7 +87,7 @@ function Inspector_Advertiser_Build(parent)
         roleLabels[key] = Text(compose, "0", x + 47, -136, 30, C.ACCENT)
         Btn(compose, "InspectorRolePlus_" .. key, "+", x + 87, -130, 30, function() ad.roleCounts[key] = math.min(40, (tonumber(ad.roleCounts[key]) or 0) + 1); Changed() end)
     end
-    Text(compose, "Wanted classes / click for any specialization", 0, -176, 410, C.ACCENT)
+    Text(compose, "Wanted classes / select for any specialization", 0, -176, 410, C.ACCENT)
     Btn(compose, "InspectorRecruitClearNeeds", "Clear needs", 414, -168, 96, function()
         ad.selectedClasses, ad.selectedSpecs, ad.roleCounts, ad.roleNote = {}, {}, {}, nil; Changed()
     end)
@@ -95,13 +95,18 @@ function Inspector_Advertiser_Build(parent)
         local class, label = def[1], def[2]
         classes[class] = Btn(compose, "InspectorClass_" .. class, class == "DEATHKNIGHT" and "D. Knight" or label,
             ((i - 1) % 5) * 103, -200 - math.floor((i - 1) / 5) * 34, 98, function()
-                detailClass = class; Inspector_RecruitSelectClass(class, not ad.selectedClasses[class]); Inspector_Advertiser_UpdateUI()
+                Inspector_RecruitSelectClass(class, not ad.selectedClasses[class]); Inspector_Advertiser_UpdateUI()
             end)
+        classes[class]:SetTooltip("Toggle recruitment for any specialization of this class. Use Specializations below to refine your needs.")
         local icon = classes[class]:CreateTexture(nil, "ARTWORK"); icon:SetSize(16, 16)
         icon:SetPoint("LEFT", classes[class], "LEFT", 5, 0); Inspector_UI_SetClassIcon(icon, class)
         classes[class].label:SetPoint("LEFT", classes[class], "LEFT", 25, 0)
     end
-    root.detailFS = Text(compose, "", 0, -276, W, C.TEXT_PRIMARY)
+    root.detailFS = Text(compose, "Specializations:", 0, -274, 100, C.TEXT_PRIMARY)
+    local classOptions = {}
+    for _, def in ipairs(Inspector_RecruitClasses) do classOptions[#classOptions + 1] = { value = def[1], label = def[2] } end
+    root.specClassPick = Inspector_UI_MakeDropdown(compose, { name = "InspectorRecruitSpecClass", x = 103, y = -266, w = 201, h = 24,
+        value = detailClass, options = classOptions, onChanged = function(class) detailClass = class; Inspector_Advertiser_UpdateUI() end })
     root.anySpec = Btn(compose, "InspectorRecruitAnySpec", "Any spec", 0, -296, 98, function()
         Inspector_RecruitSelectClass(detailClass, true); Inspector_Advertiser_UpdateUI()
     end)
@@ -133,20 +138,23 @@ function Inspector_Advertiser_Build(parent)
     Check(options, "requireDiscord", "Discord required", 0, -274)
     Check(options, "includeRoster", "Include roster count", 258, -274)
     Check(options, "autoStopOnFull", "Stop automatically when the group is full", 0, -306)
-    local preview = Inspector_UI_MakeCard(root, { name = "InspectorAdCardPreview", x = 0, y = -370, w = W, h = 90 })
+    local extraH = Inspector_UI.CONTENT_H - 504
+    local preview = Inspector_UI_MakeCard(root, { name = "InspectorAdCardPreview", x = 0, y = -370, w = W, h = 90 + extraH })
     root.pvStatus = Text(preview, "Announcement", 8, -6, W - 132, C.ACCENT)
     Btn(preview, "InspectorAdRevertBtn", "Use generated", W - 120, -2, 112, function()
         ad.useCustomText, ad.customMessage = false, ""; root.pvEB:ClearFocus(); Inspector_Advertiser_UpdateUI()
     end)
-    local _, eb = Inspector_UI_MakeScrollEditBox(preview, { name = "InspectorAdLivePreviewEB", x = 6, y = -31, w = W - 12, h = 53,
+    local _, eb = Inspector_UI_MakeScrollEditBox(preview, { name = "InspectorAdLivePreviewEB", x = 6, y = -31, w = W - 12, h = 53 + extraH,
         onChanged = function(self, user) if user and not updating then ad.useCustomText = true; ad.customMessage = self:GetText(); Inspector_Advertiser_UpdateUI() end end })
     root.pvEB = eb
-    root.sendButton = Btn(root, "InspectorAdSendNow", "Send once", 0, -470, 150, function() Inspector_BroadcastNow() end, "primary")
-    root.autoBtn = Btn(root, "InspectorAdAuto", "Start automatic", 158, -470, 160, function()
+    Inspector_UI_LinkEditBoxes({ inputs.raidName, inputs.minGS, inputs.expReq, eb })
+    Inspector_UI_LinkEditBoxes({ inputs.globalChannel, inputs.interval, inputs.customRes })
+    root.sendButton = Btn(root, "InspectorAdSendNow", "Send once", 0, -470 - extraH, 150, function() Inspector_BroadcastNow() end, "primary")
+    root.autoBtn = Btn(root, "InspectorAdAuto", "Start automatic", 158, -470 - extraH, 160, function()
         if Inspector_IsAdvertising() then Inspector_StopAdTimer() else Inspector_StartAdTimer() end
         Inspector_Advertiser_UpdateUI()
     end)
-    root.countdownFS = Text(root, "", 330, -477, W - 330, C.ACCENT)
+    root.countdownFS = Text(root, "", 330, -477 - extraH, W - 330, C.ACCENT)
     SelectPage(activePage); Inspector_Advertiser_UpdateUI(); return root
 end
 function Inspector_Advertiser_UpdatePreview()
@@ -190,9 +198,7 @@ function Inspector_Advertiser_UpdateUI()
             button:SetSelected(ad.selectedSpecs[key] == true); button:Show(); count = count + 1
         else button:Hide() end
     end end
-    local label = detailClass
-    for _, def in ipairs(Inspector_RecruitClasses) do if def[1] == detailClass then label = def[2] end end
-    root.detailFS:SetText(label .. " / choose any spec or select specific specializations")
+    root.specClassPick:SetValue(detailClass)
     root.anySpec:SetSelected(ad.selectedClasses[detailClass] == true)
     local running = Inspector_IsAdvertising()
     root.autoBtn:SetText(running and "Stop automatic" or "Start automatic"); root.autoBtn:SetVariant(running and "danger" or "secondary")

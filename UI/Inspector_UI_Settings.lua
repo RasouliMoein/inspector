@@ -68,6 +68,18 @@ function Inspector_Settings_Build(parent)
     Text(pages[1], "Changing the theme reloads the interface.", -382, C.TEXT_MUTED)
     Describe(applied)
     pages[1].themePick, pages[1].describeTheme = themePick, Describe
+    Text(pages[1], "UI density", -422):SetWidth(120)
+    local appliedDensity = Inspector_UI_IsComfortable() and "comfortable" or "compact"
+    local densityPick
+    densityPick = Inspector_UI_MakeDropdown(pages[1], { name = "InspectorSetDensity", x = 140, y = -414, w = 250,
+        value = appliedDensity, options = { { value = "compact", label = "Compact" }, { value = "comfortable", label = "Comfortable (larger text)" } },
+        onChanged = function(key)
+            if key == appliedDensity then return end
+            local label = key == "comfortable" and "Comfortable" or "Compact"
+            local popup = StaticPopup_Show("INSPECTOR_CONFIRM_DENSITY", label)
+            if popup then popup.data = key else densityPick:SetValue(appliedDensity) end
+        end })
+    pages[1].densityPick = densityPick
     Text(pages[2], "Include in inspection reports", -4, C.ACCENT)
     for i, def in ipairs({ { "reportGS", "GearScore" }, { "reportIlvl", "Average item level" }, { "reportSpec", "Talent specialization" },
         { "reportEnchants", "Enchant audit" }, { "reportGems", "Socket audit" }, { "reportPvP", "PvP equipment" },
@@ -84,14 +96,26 @@ function Inspector_Settings_Build(parent)
     eb:SetText(InspectorDB.queue.filterKeywords or "")
     Text(pages[3], "The queue keeps up to 50 applicants until /reload or exit.", -218)
     Text(pages[3], "Class, role, and GS from whispers are unverified claims.", -242)
-    Text(pages[3], "Broadcast channels and timers are in Recruit > Broadcast.", -278)
+    Text(pages[3], "Channels and timers: Recruit > Options & templates.", -278)
     root:SetScript("OnShow", function()
         for _, entry in ipairs(checkboxes) do entry.cb:SetChecked(entry.db[entry.key] == true) end
         eb:SetText(InspectorDB.queue.filterKeywords or "")
         pages[1].themePick:SetValue(Inspector_UI_GetTheme().key); pages[1].describeTheme(Inspector_UI_GetTheme().key)
+        densityPick:SetValue(appliedDensity)
     end)
     ShowPage(1); return root
 end
+StaticPopupDialogs["INSPECTOR_CONFIRM_DENSITY"] = {
+    text = "Use %s density?\nThis reloads the interface to apply text and row sizes.",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
+    OnAccept = function(self) InspectorDB.uiDensity = self.data; ReloadUI() end,
+    OnCancel = function()
+        if pages[1] and pages[1].densityPick then
+            pages[1].densityPick:SetValue(Inspector_UI_IsComfortable() and "comfortable" or "compact")
+        end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
 StaticPopupDialogs["INSPECTOR_CONFIRM_THEME"] = {
     text = "Switch Inspector to the %s theme?\nThis reloads the interface.",
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",

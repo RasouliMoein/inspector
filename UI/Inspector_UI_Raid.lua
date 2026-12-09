@@ -67,16 +67,23 @@ function Inspector_Raid_Build(parent)
     Inspector_UI_MakeButton(root, { name = "InspectorRaidRefresh", text = "Refresh", x = W - 82, y = 0, w = 82, h = 22,
         onClick = function() Inspector_Raid_OnRosterChanged() end })
     local cardW = (W - 8) / 2
+    local grid, startY, cardH, cardStep, headerH, memberH, memberStep, memberY = root, -28, 102, 106, 18, 15, 16, -21
+    if Inspector_UI_IsComfortable() then
+        root.scroll, root.content = Inspector_UI_MakeScrollFrame(root, { name = "InspectorRaidScroll", x = 0, y = -28,
+            w = W, h = Inspector_UI.CONTENT_H - 88, contentH = 4 * 162 - 8 })
+        grid, startY, cardW = root.content, 0, (W - 32) / 2
+        cardH, cardStep, headerH, memberH, memberStep, memberY = 154, 162, 22, 24, 25, -27
+    end
     for group = 1, 8 do
         local destination = group
-        local card = Inspector_UI_MakeCard(root, { name = "InspectorRaidGroup_" .. group,
-            x = ((group - 1) % 2) * (cardW + 8), y = -28 - math.floor((group - 1) / 2) * 106, w = cardW, h = 102 })
+        local card = Inspector_UI_MakeCard(grid, { name = "InspectorRaidGroup_" .. group,
+            x = ((group - 1) % 2) * (cardW + 8), y = startY - math.floor((group - 1) / 2) * cardStep, w = cardW, h = cardH })
         card.header = Inspector_UI_MakeButton(card, { name = "InspectorRaidGroupHeader_" .. group, text = "Group " .. group,
-            x = 4, y = -2, w = cardW - 8, h = 18, onClick = function() MoveTo(destination) end })
+            x = 4, y = -2, w = cardW - 8, h = headerH, onClick = function() MoveTo(destination) end })
         card.members = {}
         for slot = 1, 5 do
             local button = Inspector_UI_MakeButton(card, { name = "InspectorRaidMember_" .. group .. "_" .. slot,
-                text = "Empty slot", x = 4, y = -21 - (slot - 1) * 16, w = cardW - 8, h = 15,
+                text = "Empty slot", x = 4, y = memberY - (slot - 1) * memberStep, w = cardW - 8, h = memberH,
                 onClick = function(self)
                     if self.member then SelectMember(self.member) else MoveTo(destination) end
                 end })
@@ -102,12 +109,12 @@ function Inspector_Raid_Build(parent)
         end
         groups[group] = card
     end
-    root.selectedFS = Text(root, "Select a raid member", 0, -464, 320, C.ACCENT)
-    root.swapButton = Inspector_UI_MakeButton(root, { name = "InspectorRaidSwap", text = "Swap...", x = 328, y = -458, w = 96, h = 24,
+    root.selectedFS = Text(root, "Select a raid member", 0, -(Inspector_UI.CONTENT_H - 40), 320, C.ACCENT)
+    root.swapButton = Inspector_UI_MakeButton(root, { name = "InspectorRaidSwap", text = "Swap...", x = 328, y = -(Inspector_UI.CONTENT_H - 46), w = 96, h = 24,
         onClick = function() swapMode = not swapMode; Inspector_Raid_UpdateUI() end })
-    root.clearButton = Inspector_UI_MakeButton(root, { name = "InspectorRaidClear", text = "Clear", x = 432, y = -458, w = 78, h = 24,
+    root.clearButton = Inspector_UI_MakeButton(root, { name = "InspectorRaidClear", text = "Clear", x = 432, y = -(Inspector_UI.CONTENT_H - 46), w = 78, h = 24,
         onClick = function() selected, swapMode = nil, false; Inspector_Raid_UpdateUI() end })
-    root.hintFS = Text(root, "", 0, -488, W, C.TEXT_MUTED)
+    root.hintFS = Text(root, "", 0, -(Inspector_UI.CONTENT_H - 16), W, C.TEXT_SEC)
     root:SetScript("OnHide", function() swapMode = false end)
     Inspector_Raid_UpdateUI(); return root
 end

@@ -27,8 +27,12 @@ A timeout keeps the last completed results on screen.
 
 ## Compact inspection and tier sets
 
-The window is 530 x 620 UI units. Main navigation is horizontal. The Gear view
-fits all 17 audited slots without scrolling. Each row has an enchant icon and
+Compact uses a 530 x 620 window; Comfortable uses up to 530 x 740 with larger text
+and roomier rows. Choose UI density in Settings > Display and confirm the reload.
+Compact remains the default. Main navigation is horizontal. The Gear view
+scrolls through all 17 audited slots. Click a row to read its audit details in
+the persistent detail area. Selection stays on that slot when item data updates.
+Each row has an enchant icon and
 visible effect text, plus individual gem icons with their own item tooltips.
 Enchants use a shared engraving icon; empty sockets use a red cross. Uncached
 gems show a question mark until item metadata arrives. Gem item links come from
@@ -36,6 +40,9 @@ GetItemGem on the captured equipment link: the gem fields inside an equipment
 link are enchantment IDs and must not be queried as item IDs. Clients without
 GetItemGem retain occupied-socket markers with an explanation. Full item/audit
 details also appear on hover. Character, Experience, and Report share the pinned character.
+
+Comfortable adapts the window height to the available screen at load time,
+down to 620 UI units, using shorter scrollable regions to preserve text size.
 
 Two cards above the inspection tabs show equipped Tier 9 and Tier 10 totals,
 matching sets, and 2pc/4pc thresholds. Active thresholds have green text and
@@ -103,8 +110,9 @@ templates, channels, timer, reserves, and message preferences. Preview and dispa
 remain visible on both pages. Fresh installations start without preselected role,
 spec, or reserve requirements; saved choices remain intact.
 
-Clicking a class selects any spec for that class and exposes its spec buttons
-below the class grid. Any-spec and specific-spec selections for the same class are
+Clicking a class toggles recruitment for any spec of that class. The separate
+Specializations selector browses a class's spec buttons without changing
+recruitment selections. Any-spec and specific-spec selections for the same class are
 mutually exclusive. Selecting a hybrid class does not assign a role. Role
 counts remain separate. Presets replace class/spec choices; existing saved spec
 choices and intentionally cleared selections survive reload.
@@ -112,6 +120,9 @@ choices and intentionally cleared selections survive reload.
 Applicants use a scrollable list with a selected applicant's message and actions
 below. Hover the message for its full text. Listening and keyword preferences
 are in Settings > Recruitment. Display and report options have their own pages.
+Clearing the whole queue requires confirmation. Invite is the primary action;
+Mark declined changes queue status, while Remove deletes the queue entry.
+Recruitment text fields support Tab and Shift-Tab within their page.
 
 Recruitment messages can be queued for Yell, a configured global channel, and
 Trade where available. Chat submission is paced, and long messages are split
@@ -148,8 +159,9 @@ Invitations and raid group changes depend on your group permissions.
 ## Raid group management
 
 Open Raid in the main menu, or use `/ins raid`, `/ins groups`, or `/ins roster`.
-The window stays 530 x 620. All eight groups and 40 player slots fit in two
-columns, with class colors, leader/assistant markers, and offline labels.
+All eight groups and 40 player slots fit in two columns in Compact density.
+Comfortable uses larger member buttons in a scrollable roster. Both show
+class colors, leader/assistant markers, and offline labels.
 Tooltips show full names, class, rank, online/dead state, zone, and raid role.
 The roster remains viewable for ordinary members and during combat.
 
@@ -186,12 +198,12 @@ current theme.
 - **Default** is the original dark interface with gold accents.
 - **Wrath of the Lich King** uses the Icecrown palette: void black, Frostmourne
   blue accents, and frost-grey text. It adds ice-crystal and frozen-rim
-  textures, plus a glowing title bar. The title, tabs, and section headings use
-  Cinzel Decorative with a blue glow; tabs are uppercase. Body text stays Arial
-  Narrow for readability.
+  textures, plus a glowing title bar. The title uses Cinzel Decorative with
+  a blue glow. Tabs, functional headings, and body text use Arial Narrow;
+  functional labels use the same casing in both themes.
 
 Inspector checks once that the client can render the theme font. If it
-cannot, headings keep the default font rather than appearing blank. A theme
+cannot, the title keeps the default font rather than appearing blank. A theme
 saved by a newer version and unknown to this one falls back to Default.
 
 ## Saved settings
