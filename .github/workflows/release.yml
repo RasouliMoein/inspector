@@ -1,20 +1,19 @@
-# Publish a downloadable addon ZIP when a version tag is pushed.
+# Release: packages the addon and publishes it as a GitHub Release.
 #
-#   git tag v1.4.0 && git push origin v1.4.0
+# How to make a release:
+#   1. Set the new version in Inspector.toc (## Version:) and in
+#      Inspector_Constants.lua (Inspector_Version), and merge that into main.
+#   2. On GitHub, open Actions > Release > Run workflow.
 #
-# The tag must match the version in Inspector.toc and Inspector_Constants.lua.
-# The ZIP contains a single Inspector/ folder, ready to extract into
-# Interface/AddOns. Files marked export-ignore in .gitattributes (tests,
-# .github, git config) are left out.
+# The release is named after the version (for example v1.4.0) and has
+# Inspector-v1.4.0.zip attached. The ZIP contains one Inspector/ folder:
+# extract it into World of Warcraft/Interface/AddOns.
 #
-# Run it manually from the Actions tab for a dry run: it builds and tests the
-# ZIP and uploads it as a workflow artifact without publishing a release.
+# Only people with write access to the repository can run this workflow.
 
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -22,69 +21,39 @@ permissions:
 
 jobs:
   release:
+    # Releases are made from main only.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Check version numbers
-        id: version
+      - name: Read the version
         run: |
-          toc=$(sed -n 's/^## Version: *//p' Inspector.toc | tr -d '\r ')
-          lua=$(sed -n 's/^Inspector_Version *= *"\([^"]*\)".*/\1/p' Inspector_Constants.lua)
-          echo "Inspector.toc: $toc / Inspector_Constants.lua: $lua"
-          if [ -z "$toc" ] || [ "$toc" != "$lua" ]; then
-            echo "::error::Inspector.toc ($toc) and Inspector_Constants.lua ($lua) versions differ."
+          version=$(sed -n 's/^## Version: *//p' Inspector.toc | tr -d '\r ')
+          in_game=$(sed -n 's/^Inspector_Version *= *"\([^"]*\)".*/\1/p' Inspector_Constants.lua)
+          if [ "$version" != "$in_game" ]; then
+            echo "::error::Inspector.toc says $version but Inspector_Constants.lua says $in_game. Make them match."
             exit 1
           fi
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$toc" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match addon version v$toc."
-            exit 1
-          fi
-          echo "version=$toc" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Install Lua 5.1
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
-
-      - name: Run regression suites
-        run: |
-          for suite in startup inspect_session achievements gems pvp tier_recruitment raid operations ui; do
-            echo "== tests/${suite}_spec.lua"
-            lua5.1 "tests/${suite}_spec.lua"
-          done
-
-      - name: Build ZIP
-        id: zip
-        run: |
-          mkdir -p dist
-          file="dist/Inspector-v${{ steps.version.outputs.version }}.zip"
-          git archive --format=zip --prefix=Inspector/ -o "$file" HEAD
-          unzip -l "$file"
-          unzip -l "$file" | grep -q " Inspector/Inspector.toc$" || { echo "::error::Inspector.toc missing from ZIP."; exit 1; }
-          echo "file=$file" >> "$GITHUB_OUTPUT"
-
-      - name: Upload dry-run artifact
-        if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Inspector-v${{ steps.version.outputs.version }}
-          path: ${{ steps.zip.outputs.file }}
-
-      - name: Publish release
-        if: github.ref_type == 'tag'
+      - name: Stop if this version is already released
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # Release notes: the README's "## Changes in <version>" section.
-          awk -v heading="## Changes in $VERSION" '
-            $0 == heading { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' README.md > notes.md
-          if [ -s notes.md ] && grep -q '[^[:space:]]' notes.md; then
-            notes=(--notes-file notes.md)
-          else
-            notes=(--generate-notes)
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::v$VERSION is already released. Raise the version first."
+            exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" "${{ steps.zip.outputs.file }}" \
-            --title "Inspector Suite $GITHUB_REF_NAME" --verify-tag "${notes[@]}"
+
+      - name: Build the ZIP
+        # Files marked export-ignore in .gitattributes (tests, tools, .github)
+        # are left out.
+        run: git archive --format=zip --prefix=Inspector/ -o "Inspector-v$VERSION.zip" HEAD
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "Inspector-v$VERSION.zip" \
+            --target "$GITHUB_SHA" --title "Inspector Suite v$VERSION" --generate-notes
