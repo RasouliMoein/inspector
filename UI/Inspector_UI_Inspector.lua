@@ -501,6 +501,7 @@ end
 local function BuildExperience(parent)
     local f = Page(parent, "InspectorTab_Achievements")
     f.titleFS = Text(f, "Raid experience", 4, -4, W - 110, C.ACCENT)
+    Inspector_UI_StyleHeading(f.titleFS, 13)
     f.refresh = Button(f, "InspectorRefreshAchievements", "Refresh", W - 86, 0, 86, RefreshExperience)
     f.stateFS = Text(f, "Inspect a player to check their raid record.", 4, -28, W - 8, C.TEXT_SEC)
     f.filter = Inspector_UI_MakeDropdown(f, { name = "InspectorExperienceRaid", x = 0, y = -48, w = W - 124,
@@ -721,6 +722,7 @@ end
 local function BuildStatistics(parent)
     local f = Page(parent, "InspectorTab_Statistics")
     f.titleFS = Text(f, "Statistics", 4, -4, W - 110, C.ACCENT)
+    Inspector_UI_StyleHeading(f.titleFS, 13)
     f.refresh = Button(f, "InspectorRefreshStatistics", "Refresh", W - 86, 0, 86, function() RefreshAchievementData(f) end)
     f.stateFS = Text(f, "Inspect a player to load their statistics.", 4, -28, W - 8, C.TEXT_SEC)
     f.filter = Inspector_UI_MakeDropdown(f, { name = "InspectorStatisticsCategory", x = 0, y = -48, w = 250, options = {},
@@ -747,7 +749,7 @@ end
 local function BuildReport(parent)
     local f = Page(parent, "InspectorTab_Report")
     f.repCBs = {}
-    Text(f, "Report contents", 4, -4, 240, C.ACCENT)
+    Inspector_UI_StyleHeading(Text(f, "Report contents", 4, -4, 240, C.ACCENT), 13)
     for i, def in ipairs({ { "reportGS", "GearScore" }, { "reportIlvl", "Item level" }, { "reportSpec", "Spec" },
         { "reportPvP", "PvP pieces" }, { "reportEnchants", "Enchants" }, { "reportGems", "Sockets" },
         { "reportDetails", "Slot names" }, { "reportGroup", "Raid group" }, { "reportTier", "Tier sets" } }) do
@@ -788,6 +790,7 @@ function Inspector_Inspector_Build(parent)
     root.classIcon:SetPoint("TOPLEFT", header, "TOPLEFT", 8, -5)
     Inspector_UI_SetClassIcon(root.classIcon)
     root.nameFS = Text(header, "Select a player", 32, -7, 206, C.ACCENT)
+    Inspector_UI_StyleHeading(root.nameFS, 13)
     root.infoFS = Text(header, "Gear, enhancements, tier sets, and raid history", 8, -25, W - 16, C.TEXT_SEC)
     root.btnTarget = Button(header, "InspectorBtnTarget", "Inspect target", 8, -42, 112, function() Inspector_TryInspect("target", IsShiftKeyDown()) end, "primary")
     root.btnSelf = Button(header, "InspectorBtnSelf", "Self", 126, -42, 56, function() Inspector_TryInspect("player") end)
@@ -821,6 +824,7 @@ function Inspector_Inspector_Build(parent)
     for position, def in ipairs({ { 1, "Gear" }, { 2, "Character" }, { 3, "Experience" }, { 5, "Statistics" }, { 4, "Report" } }) do
         local id = def[1]
         local btn = Button(root, "InspectorSubTabBtn_" .. id, def[2], (position - 1) * 103, -112, 97, function() SelectSubTab(id) end)
+        Inspector_UI_StyleTab(btn, def[2], 10)
         btn.accentBar = btn:CreateTexture(nil, "OVERLAY"); btn.accentBar:SetTexture(UC(C.PURPLE))
         btn.accentBar:SetSize(95, 2); btn.accentBar:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
         subTabBtns[id] = btn

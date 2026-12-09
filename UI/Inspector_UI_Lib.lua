@@ -660,3 +660,20 @@ function Inspector_UI_MakeDropdown(parent, opts)
     control:SetOptions(opts.options or {}); control:SetValue(opts.value)
     return control
 end
+
+-- ============================================================
+-- THEME FALLBACKS
+-- UI/Inspector_UI_Theme.lua replaces these. The client reads an addon's file
+-- list only at startup, so after an update a /reload can run without that
+-- file; the window then keeps the default look instead of failing to build.
+-- ============================================================
+local fallbackTheme = { key = "default", label = "Default",
+    description = "Restart the game client to load the other themes." }
+Inspector_UI_Themes = Inspector_UI_Themes or { fallbackTheme }
+function Inspector_UI_GetTheme(key)
+    if key == nil or key == "default" then return fallbackTheme end
+end
+function Inspector_UI_StyleHeading(fs) return fs end
+function Inspector_UI_TabText(text) return text end
+function Inspector_UI_StyleTab(button) return button end
+function Inspector_UI_DecorateWindow() end

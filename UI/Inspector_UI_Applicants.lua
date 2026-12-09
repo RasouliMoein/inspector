@@ -85,6 +85,7 @@ function Inspector_Applicants_Build(parent)
     local f = CreateFrame("Frame", "InspectorApplicantsModuleRoot", parent); f:SetAllPoints(parent); moduleRoot = f
     local header = Inspector_UI_MakeCard(f, { name = "InspectorAppHeaderCard", x = 0, y = 0, w = W, h = 40 })
     f.countFS = Text(header, "Applicants", 8, -13, 160, C.ACCENT)
+    Inspector_UI_StyleHeading(f.countFS, 12)
     f.listen = Btn(header, "InspectorAppBtnToggle", "Pause listening", 220, -7, 170, function()
         InspectorDB.queue.enabled = InspectorDB.queue.enabled == false; Inspector_Applicants_RefreshUI()
     end)
@@ -92,7 +93,7 @@ function Inspector_Applicants_Build(parent)
     for i, def in ipairs({ { "ALL", "All", "InspectorAppFilterAll" }, { "NEW", "Pending", "InspectorAppFilterNew" }, { "INVITED", "Invited", "InspectorAppFilterInvited" } }) do
         local key = def[1]
         filters[key] = Btn(f, def[3], def[2], (i - 1) * 172, -48, 166, function() filterMode = key; f.scrollFrame:SetVerticalScroll(0); Inspector_Applicants_RefreshUI() end)
-        filters[key].caption = def[2]
+        filters[key].caption = Inspector_UI_TabText(def[2]); Inspector_UI_StyleHeading(filters[key].label, 11)
     end
     local card = Inspector_UI_MakeCard(f, { name = "InspectorAppListCard", x = 0, y = -82, w = W, h = 250 })
     f.scrollFrame, f.content = Inspector_UI_MakeScrollFrame(card, { name = "InspectorAppScrollFrame", x = 0, y = 0, w = W, h = 250, contentH = 1 })
