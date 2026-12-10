@@ -21,9 +21,9 @@ applicants from one in-game window.
   equipped totals, matching sets, and active 2-piece/4-piece thresholds.
 - Normal ToC and heroic ToGC have separate experience filters and completion
   statistics, with explicit raid names in boss rows and recruitment choices.
-- Recruitment now has Compose and Options & templates pages. Choose raid,
-  size, difficulty, roles, and classes together, with optional spec refinements.
-  The editable announcement and send controls stay visible on both pages.
+- Recruitment uses two columns with all options visible above its message preview.
+  Choose Any role or Class or spec, with a multi-select channel picker.
+  Achievement requirements, copy text, and a live byte counter make ads easier to prepare.
 - Shared dropdowns and readable class colors improve navigation throughout the
   addon. Applicant and raid rows also show class icons.
 
@@ -54,15 +54,18 @@ applicants from one in-game window.
   screens and adds larger text, roomier rows,
   and more space for applicant lists and announcement previews. Density changes
   reload the interface. Gear rows scroll; click one to read its audit details.
-  Selected controls retain their selection marker through hover. Recruitment uses Compose
-  and Options & templates pages with a persistent preview and send controls.
+  Selected controls retain their selection marker through hover. Recruitment widens
+  to 900 pixels for two columns: raid/classes on the left and all requirements,
+  reserves, channel and repeat settings on the right, with no setup scrolling.
+  Other tabs return to their normal width; Comfortable adds message-preview space.
 - **Tier set tracking** - Inspection shows equipped T9/T10 counts and matching
   2-piece/4-piece thresholds in separate T9 and T10 cards. Hover for individual sets. Both
   T9 factions and all upgrade ranks are included; mixed spec sets stay separate.
-- **Class-only recruitment** - Click Mage, Hunter, or any other class for any
-  spec; use the separate Specializations selector and spec buttons to refine
-  your needs. Browsing that selector does not change recruitment selections.
-  Role counts remain independent.
+- **Clear recruitment needs** - Choose Any role or Class or spec. Recruit any
+  spec of a class or narrow it to specific specs by clicking its class icon.
+  Choose Any spec or individual specs in the choices that open below the icons.
+  Recruitment buttons and ads
+  use BM for Beast Mastery Hunter, fmage for Fire Mage, and sp for Shadow Priest.
 - **Combined raid experience** - Achievements and recorded boss kills share the
   Experience tab. Switch 10/25-player records; normal and heroic rows stay distinct.
   Unavailable statistics remain labeled unavailable.
@@ -81,6 +84,11 @@ applicants from one in-game window.
 - **Recruitment advertiser** — Build announcements with raid presets, role and
   specialization needs, gear requirements, and loot reserves. Queue a message
   once or run a timed broadcast with an optional stop when the group is full.
+  Require achievement links, preserve a custom draft, or copy text with Ctrl+C.
+  A live counter checks the outgoing message against a 230-byte budget;
+  oversized recruitment is blocked with an exact amount to shorten.
+  The Send to picker supports multiple standard chat destinations and every joined
+  channel, shows unavailable choices, and remembers names across channel-number changes.
 - **Applicant queue** — Capture recruitment whispers, infer class, role, and
   reported GearScore, then inspect, invite, reply, or decline from the queue.
   Invite is emphasized; clearing the whole queue requires confirmation.
@@ -136,8 +144,12 @@ Item levels, gear audits, raid achievements, and recruitment tools remain usable
 2. **Review their gear:** open the audit to see equipment issues, then check
    **Experience** for the character's raid milestones.
 3. **Prepare recruitment:** open `/ins ad`, choose raid, size, difficulty, and
-   wanted roles/classes on Compose. Choose channels and reserves under Options
-   & templates. Review the preview, then send once or start automatic broadcasts.
+   requirements. Under Players needed, choose Any role or Class or spec.
+   The right Options column contains all requirements, experience notes, reserves,
+   channel selection, and repeat settings.
+   Review the message and byte counter, choose channels, then send once or start
+   automatic broadcasts. Choose Custom to edit; Copy text selects the outgoing
+   announcement for Ctrl+C.
 4. **Handle replies:** open `/ins queue` to review applicants and use their
    inspect, invite, and whisper actions. Applicants must be available nearby
    to inspect their equipment.
@@ -205,7 +217,7 @@ refreshing data, timeouts, and interaction with other addons.
 | GearScore shows Unavailable | Enable a compatible GearScore provider alongside Inspector. |
 | Inspect times out or shows old results | Target the player nearby, wait for the current request to finish, then refresh. |
 | Achievements show Unavailable | Target the character again and refresh achievements. Client forks and servers may differ in comparison API support. |
-| Recruitment does not reach a channel | Check that you have joined the configured channel and that the server allows you to post there. |
+| Recruitment does not reach a channel | Open Send to and check its availability. Join the channel or required group, and check that the server allows you to post there. |
 | The applicant queue is empty | Check that listening is enabled and that recruitment is active or a message was queued recently. |
 
 Inspector targets the original **3.3.5a client**, rather than modern Retail or

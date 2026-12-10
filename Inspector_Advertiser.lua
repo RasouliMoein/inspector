@@ -47,11 +47,23 @@ chatSendFrame:SetScript("OnUpdate", function(self, elapsed)
 
     local queued = table.remove(chatSendQueue, 1)
     if queued then
-        local ok, err = pcall(SendChatMessage, queued.message, queued.chatType, nil, queued.target)
-        if not ok then
+        local available = not queued.destinationKey or (InspectorDB and InspectorDB.ad and InspectorDB.ad.chatDestinations
+            and InspectorDB.ad.chatDestinations[queued.destinationKey] == true)
+        if available and queued.channelName then
+            queued.target = Inspector_ResolveRecruitChannel(queued.channelName)
+            available = queued.target ~= nil
+        elseif available and queued.origin == "advertiser" then
+            for _, option in ipairs(Inspector_GetRecruitChannels()) do
+                if option.key == queued.chatType then available = option.available; break end
+            end
+        end
+        local ok, err = true, nil
+        if available then ok, err = pcall(SendChatMessage, queued.message, queued.chatType, nil, queued.target) end
+        if not available or not ok then
             local chat = DEFAULT_CHAT_FRAME or ChatFrame1
             if chat then
-                chat:AddMessage("|cffff3322[Inspector]|r Chat submission failed: " .. tostring(err))
+                chat:AddMessage(not available and "|cffff8800[Inspector]|r Skipped recruitment: selected channel is unavailable."
+                    or ("|cffff3322[Inspector]|r Chat submission failed: " .. tostring(err)))
             end
         end
     end
@@ -59,9 +71,8 @@ chatSendFrame:SetScript("OnUpdate", function(self, elapsed)
     if #chatSendQueue == 0 then self:Hide() end
 end)
 
-function Inspector_SafeSendChatMessage(msg, chatType, target, origin)
-    if type(msg) ~= "string" or msg == "" then return false, "Empty message" end
-
+function Inspector_CleanChatMessage(msg)
+    if type(msg) ~= "string" then return "" end
     -- Remove UI markup before submitting, then normalize whitespace. Preserve
     -- ordinary punctuation, including hyphens, exactly as written.
     local clean = msg:gsub("|[cC]%x%x%x%x%x%x%x%x", "")
@@ -70,6 +81,21 @@ function Inspector_SafeSendChatMessage(msg, chatType, target, origin)
         :gsub("|", "")
         :gsub("%s+", " ")
         :match("^%s*(.-)%s*$")
+    return clean
+end
+
+-- Preview, copy and dispatch share exactly the same payload and byte budget.
+function Inspector_ValidateRecruitMessage(msg)
+    local clean = Inspector_CleanChatMessage(msg)
+    if clean == "" then return false, "Write an announcement first.", clean, 0, CHAT_MESSAGE_LIMIT end
+    if #clean > CHAT_MESSAGE_LIMIT then
+        return false, "Shorten by " .. (#clean - CHAT_MESSAGE_LIMIT) .. " bytes to send one message.", clean, #clean, CHAT_MESSAGE_LIMIT
+    end
+    return true, nil, clean, #clean, CHAT_MESSAGE_LIMIT
+end
+
+function Inspector_SafeSendChatMessage(msg, chatType, target, origin, destination)
+    local clean = Inspector_CleanChatMessage(msg)
     if clean == "" then return false, "Empty message" end
 
     local parts, splitError = SplitChatMessage(clean)
@@ -80,7 +106,8 @@ function Inspector_SafeSendChatMessage(msg, chatType, target, origin)
 
     if #chatSendQueue == 0 then chatSendElapsed = CHAT_SEND_INTERVAL end
     for _, part in ipairs(parts) do
-        table.insert(chatSendQueue, { message = part, chatType = chatType, target = target, origin = origin })
+        table.insert(chatSendQueue, { message = part, chatType = chatType, target = target, origin = origin,
+            channelName = destination and destination.name, destinationKey = destination and destination.key })
     end
     chatSendFrame:Show()
     return true, "Queued for submission"
@@ -217,9 +244,122 @@ function Inspector_ResolveChannel(channelQuery)
 end
 
 -- ============================================================
--- GET CURRENT GROUP SIZES
--- Returns: currentMembers, groupCap (10 or 25)
+-- RECRUITMENT CHAT DESTINATIONS
 -- ============================================================
+local recruitChatTypes = {
+    { key = "SAY", label = "Say" }, { key = "YELL", label = "Yell" },
+    { key = "PARTY", label = "Party" }, { key = "RAID", label = "Raid" },
+    { key = "GUILD", label = "Guild" }, { key = "OFFICER", label = "Officer" },
+    { key = "RAID_WARNING", label = "Raid warning" }, { key = "BATTLEGROUND", label = "Battleground" },
+}
+local recruitChatKeys = {}
+for _, def in ipairs(recruitChatTypes) do recruitChatKeys[def.key] = true end
+
+function Inspector_GetJoinedRecruitChannels()
+    local channels, seen = {}, {}
+    local list = GetChannelList and { GetChannelList() } or {}
+    local i = 1
+    while i <= #list do
+        local id, name, disabled = list[i], list[i + 1], list[i + 2]
+        if type(id) == "number" and id > 0 and type(name) == "string" and name ~= "" then
+            local key = "CHANNEL:" .. name:lower()
+            if not seen[key] then
+                channels[#channels + 1] = { key = key, label = id .. ". " .. name, name = name,
+                    chatType = "CHANNEL", target = id, available = disabled ~= true,
+                    reason = disabled == true and "Unavailable here" or nil, section = "Joined channels" }
+                seen[key] = true
+            end
+        end
+        i = i + (type(disabled) == "boolean" and 3 or 2)
+    end
+    return channels
+end
+
+-- Resolve by name at dispatch time. Never reuse a saved channel number.
+function Inspector_ResolveRecruitChannel(name)
+    if type(name) ~= "string" or name == "" or tonumber(name) then return nil end
+    for _, channel in ipairs(Inspector_GetJoinedRecruitChannels()) do
+        if channel.name:lower() == name:lower() then
+            if channel.available then return channel.target, channel.name end
+            return nil
+        end
+    end
+    local id, resolved = GetChannelName(name)
+    if id and id > 0 then return id, resolved or name end
+end
+
+function Inspector_EnsureRecruitChannels(ad)
+    ad = ad or InspectorDB.ad
+    if type(ad.chatDestinations) ~= "table" then
+        ad.chatDestinations = {}
+        if ad.sendYell then ad.chatDestinations.YELL = true end
+        if ad.sendTrade then ad.chatDestinations["CHANNEL:trade"] = true end
+        if ad.sendGlobal then
+            local name = ad.globalChannel or "global"
+            if tonumber(name) then local _, resolved = Inspector_ResolveChannel(name); name = resolved or name end
+            if name ~= "" then ad.chatDestinations["CHANNEL:" .. name:lower()] = true end
+        end
+    end
+    local normalized = {}
+    for key, value in pairs(ad.chatDestinations) do
+        if type(key) == "string" and (value == true or value == 1) then
+            if recruitChatKeys[key] then normalized[key] = true
+            elseif key:sub(1, 8) == "CHANNEL:" and #key > 8 then normalized["CHANNEL:" .. key:sub(9):lower()] = true end
+        end
+    end
+    -- Retain the table identity used by channel-selection controls.
+    for key in pairs(ad.chatDestinations) do ad.chatDestinations[key] = nil end
+    for key in pairs(normalized) do ad.chatDestinations[key] = true end
+    return ad.chatDestinations
+end
+
+function Inspector_GetRecruitChannels(ad)
+    ad = ad or InspectorDB.ad
+    local selected, options, seen = Inspector_EnsureRecruitChannels(ad), {}, {}
+    local inRaid, inParty = GetNumRaidMembers() > 0, GetNumPartyMembers() > 0
+    local inGuild = IsInGuild and IsInGuild() or false
+    local _, instanceType
+    if IsInInstance then _, instanceType = IsInInstance() end
+    for _, def in ipairs(recruitChatTypes) do
+        local available, reason = true, nil
+        if def.key == "PARTY" then available, reason = inParty or inRaid, "Join a party"
+        elseif def.key == "RAID" then available, reason = inRaid, "Join a raid"
+        elseif def.key == "RAID_WARNING" then
+            available, reason = inRaid and ((IsRaidLeader and IsRaidLeader()) or (IsRaidOfficer and IsRaidOfficer())), "Raid leader / assistant only"
+        elseif def.key == "GUILD" or def.key == "OFFICER" then available, reason = inGuild, "Join a guild"
+        elseif def.key == "BATTLEGROUND" then available, reason = instanceType == "pvp", "Enter a battleground" end
+        options[#options + 1] = { key = def.key, label = def.label, chatType = def.key, available = not not available,
+            reason = not available and reason or (def.key == "OFFICER" and "Officer-chat permission required" or nil), section = "Chat" }
+        seen[def.key] = true
+    end
+    for _, channel in ipairs(Inspector_GetJoinedRecruitChannels()) do options[#options + 1] = channel; seen[channel.key] = true end
+    local missing = {}
+    for key in pairs(selected) do if not seen[key] then missing[#missing + 1] = key end end
+    table.sort(missing)
+    for _, key in ipairs(missing) do
+        local name = key:sub(9)
+        local id, resolved = Inspector_ResolveRecruitChannel(name)
+        options[#options + 1] = { key = key, label = resolved or name, name = resolved or name,
+            chatType = "CHANNEL", target = id, available = id ~= nil, reason = not id and "Not joined" or nil, section = "Joined channels" }
+    end
+    for _, option in ipairs(options) do option.selected = selected[option.key] == true end
+    return options
+end
+
+function Inspector_GetRecruitDestinations(ad)
+    local ready, missing, seen = {}, {}, {}
+    for _, option in ipairs(Inspector_GetRecruitChannels(ad)) do
+        if option.selected then
+            if option.available then
+                local key = option.chatType .. ":" .. tostring(option.target or "")
+                if not seen[key] then ready[#ready + 1] = option; seen[key] = true end
+            else missing[#missing + 1] = option end
+        end
+    end
+    return ready, missing
+end
+
+-- Current group membership and the configured recruitment capacity.
 function Inspector_GetGroupCounts()
     local adCap = (InspectorDB and InspectorDB.ad and InspectorDB.ad.maxSize) or 25
     local numRaid = GetNumRaidMembers()
@@ -295,18 +435,18 @@ Inspector_RecruitSpecs = {
     assa = { short = "Assa", abbr = "Assa", class = "ROGUE" },
     feral = { short = "Feral", abbr = "Feral", class = "DRUID" },
     arms = { short = "Arms", abbr = "Arms", class = "WARRIOR" },
-    fmage = { short = "Fire", abbr = "Fire", class = "MAGE" },
+    fmage = { short = "fmage", abbr = "fmage", class = "MAGE", fullName = "Fire Mage" },
     boomy = { short = "Boomie", abbr = "Boomie", class = "DRUID" },
     demo = { short = "Demo", abbr = "Demo", class = "WARLOCK" },
     affli = { short = "Affli", abbr = "Affli", class = "WARLOCK" },
-    spriest = { short = "Spriest", abbr = "Spriest", class = "PRIEST" },
+    spriest = { short = "sp", abbr = "sp", class = "PRIEST", fullName = "Shadow Priest" },
     mm = { short = "MM", abbr = "MM", class = "HUNTER" },
     ele = { short = "Ele", abbr = "Ele", class = "SHAMAN" },
     destro = { short = "Destro", abbr = "Destro", class = "WARLOCK" },
     arcane = { short = "Arcane", abbr = "Arcane", class = "MAGE" },
     surv = { short = "Surv", abbr = "Surv", class = "HUNTER" },
     frost = { short = "Frost Mage", abbr = "Frost Mage", class = "MAGE" },
-    bm = { short = "Beast Mastery", abbr = "BM", class = "HUNTER" },
+    bm = { short = "BM", abbr = "BM", class = "HUNTER", fullName = "Beast Mastery Hunter" },
     subtlety = { short = "Subtlety", abbr = "Sub", class = "ROGUE" },
     bdps = { short = "Blood DPS", abbr = "Blood DPS", class = "DEATHKNIGHT" },
 }
@@ -366,14 +506,51 @@ function Inspector_SetRecruitRaid(key, size, mode)
                     ad.raidName = ad.raidName .. (ad.raidMode == "HEROIC" and " Heroic" or " Normal")
                 end
             end
-            ad.presetIndex = nil; ad.useCustomText = false
+            ad.presetIndex = nil
             return
         end
     end
 end
+function Inspector_GetRecruitNeedsMode(ad)
+    ad = ad or InspectorDB.ad
+    if ad.needsMode == "all" or ad.needsMode == "classes" then return ad.needsMode end
+    if ad.needsMode == "roles" then return "classes" end
+    for _, count in pairs(ad.roleCounts or {}) do if tonumber(count) and tonumber(count) > 0 then return "classes" end end
+    if next(ad.selectedClasses or {}) or next(ad.selectedSpecs or {}) then return "classes" end
+    return "all"
+end
+
+function Inspector_EnsureRecruitNeeds(ad)
+    ad = ad or InspectorDB.ad
+    local oldRoles = ad.needsMode == "roles"
+    local legacy = ad.needsMode ~= "all" and ad.needsMode ~= "classes"
+    local roleFilter = oldRoles and type(ad.roleSpecs) == "table" and ad.roleSpecs or nil
+    ad.selectedClasses, ad.selectedSpecs = ad.selectedClasses or {}, ad.selectedSpecs or {}
+    if roleFilter then
+        -- Convert the active role filters, rather than inactive class choices.
+        ad.selectedClasses, ad.selectedSpecs = {}, {}
+    end
+    if legacy then
+        for _, group in ipairs(Inspector_RecruitGroups) do
+            if (tonumber(ad.roleCounts and ad.roleCounts[group.key]) or 0) > 0 then
+                local filtered = false
+                for _, key in ipairs(group.specs) do
+                    local value = (roleFilter or ad.selectedSpecs)[key]
+                    local selected = value == true or value == 1 or (not roleFilter and ad.selectedClasses[Inspector_RecruitSpecs[key].class] == true)
+                    if selected then ad.selectedSpecs[key] = true; filtered = true end
+                end
+                if not filtered then for _, key in ipairs(group.specs) do ad.selectedSpecs[key] = true end end
+            end
+        end
+    end
+    ad.needsMode = Inspector_GetRecruitNeedsMode(ad)
+    ad.roleSpecs = nil
+end
+
 function Inspector_BuildRolesString(config)
     local ad = config or (InspectorDB and InspectorDB.ad)
     if not ad then return "LF All" end
+    if Inspector_GetRecruitNeedsMode(ad) == "all" then return "LF All" end
     local parts, classes, specs = {}, ad.selectedClasses or {}, ad.selectedSpecs or {}
     for _, group in ipairs(Inspector_RecruitGroups) do
         local labels = {}
@@ -381,16 +558,12 @@ function Inspector_BuildRolesString(config)
             local spec = Inspector_RecruitSpecs[key]
             if specs[key] and not classes[spec.class] then table.insert(labels, spec.abbr) end
         end
-        local count = math.max(0, math.floor(tonumber(ad.roleCounts and ad.roleCounts[group.key]) or 0))
-        local names = { tank = "Tank", heal = "Heal", mdps = "MDPS", rdps = "RDPS" }
-        if count > 0 then
-            table.insert(parts, count .. " " .. names[group.key] .. (#labels > 0 and (" (" .. table.concat(labels, "/") .. ")") or ""))
-        elseif #labels > 0 then table.insert(parts, table.concat(labels, "/")) end
+        if #labels > 0 then table.insert(parts, table.concat(labels, "/")) end
     end
     local wanted = {}
     for _, def in ipairs(Inspector_RecruitClasses) do if classes[def[1]] then table.insert(wanted, def[2]) end end
     if #wanted > 0 then table.insert(parts, table.concat(wanted, "/") .. " (any spec)") end
-    return #parts > 0 and ("LF " .. table.concat(parts, ", ")) or "LF All"
+    return #parts > 0 and ("LF " .. table.concat(parts, ", ")) or ""
 end
 
 function Inspector_RecruitSelectClass(class, enabled)
@@ -400,7 +573,7 @@ function Inspector_RecruitSelectClass(class, enabled)
     if enabled then
         for key, spec in pairs(Inspector_RecruitSpecs) do if spec.class == class then ad.selectedSpecs[key] = nil end end
     end
-    ad.roles = Inspector_BuildRolesString(ad); ad.useCustomText = false
+    ad.roles = Inspector_BuildRolesString(ad)
 end
 function Inspector_RecruitSelectSpec(key, enabled)
     local ad, spec = InspectorDB.ad, Inspector_RecruitSpecs[key]
@@ -408,16 +581,16 @@ function Inspector_RecruitSelectSpec(key, enabled)
     ad.selectedClasses = ad.selectedClasses or {}; ad.selectedSpecs = ad.selectedSpecs or {}
     if enabled then ad.selectedClasses[spec.class] = nil end
     ad.selectedSpecs[key] = enabled and true or nil
-    ad.roles = Inspector_BuildRolesString(ad); ad.useCustomText = false
+    ad.roles = Inspector_BuildRolesString(ad)
 end
 
 function Inspector_FormatAdvertiserMessage()
     local ad = InspectorDB and InspectorDB.ad
     if not ad then return "" end
 
-    -- Custom overridden message takes priority if user edited preview directly
-    if ad.useCustomText and ad.customMessage and ad.customMessage ~= "" then
-        return ad.customMessage
+    -- Custom mode owns its draft until the user explicitly chooses Generated.
+    if ad.useCustomText then
+        return ad.customMessage or ""
     end
 
     local cur, max = Inspector_GetGroupCounts()
@@ -453,6 +626,7 @@ function Inspector_FormatAdvertiserMessage()
     if expReq ~= "" then
         table.insert(parts, expReq)
     end
+    if ad.requireAchievement then table.insert(parts, "Achievement required") end
 
     if resText ~= "" then
         table.insert(parts, resText)
@@ -462,76 +636,48 @@ function Inspector_FormatAdvertiserMessage()
         table.insert(parts, "Discord Required")
     end
 
-    table.insert(parts, "/w me spec+GS")
+    table.insert(parts, ad.requireAchievement and "/w me spec+GS+achi" or "/w me spec+GS")
 
     return table.concat(parts, " - ")
 end
 
 -- ============================================================
 -- BROADCAST DISPATCHER
--- Sends formatted message to selected channels (YELL, GLOBAL, TRADE)
+-- Sends once to each selected, available destination.
 -- ============================================================
 function Inspector_BroadcastNow(customText)
     local ad = InspectorDB and InspectorDB.ad
     if not ad then return false, "No settings" end
 
-    local text = customText or Inspector_FormatAdvertiserMessage()
-    if not text or text == "" then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff3322[Inspector]|r Recruitment message is empty.")
-        return false, "Empty message"
+    local valid, reason, text = Inspector_ValidateRecruitMessage(customText or Inspector_FormatAdvertiserMessage())
+    if valid and not customText and not ad.useCustomText and Inspector_BuildRolesString(ad) == "" then
+        valid, reason = false, "Choose players to recruit, or select Any role."
+    end
+    if not valid then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r " .. reason)
+        return false, reason
     end
 
-    local sentChannels = {}
-    local anySuccess   = false
-
-    -- 1. City / Hub /yell
-    if ad.sendYell then
-        local ok, err = Inspector_SafeSendChatMessage(text, "YELL", nil, "advertiser")
-        if ok then
-            table.insert(sentChannels, "|cffff3333YELL|r")
-            anySuccess = true
-        else
-            DEFAULT_CHAT_FRAME:AddMessage("|cffff3322[Inspector] Failed to Yell: " .. tostring(err) .. "|r")
-        end
-    end
-
-    -- 2. Global Channel (e.g. "global", "world", "LookingForGroup")
-    if ad.sendGlobal then
-        local gName = ad.globalChannel or "global"
-        local chanId, resolvedName = Inspector_ResolveChannel(gName)
-        if chanId then
-            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", chanId, "advertiser")
-            if ok then
-                table.insert(sentChannels, string.format("|cfff4d35e[%d. %s]|r", chanId, resolvedName or gName))
-                anySuccess = true
-            else
-                DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffff3322[Inspector] Failed to send to %s: %s|r", resolvedName or gName, tostring(err)))
-            end
-        else
-            DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Channel not joined: " .. tostring(gName) .. ". Check Recruit > Broadcast.")
-        end
-    end
-
-    -- 3. Trade Channel (in cities)
-    if ad.sendTrade then
-        local tId, tName = Inspector_ResolveChannel("Trade")
-        if tId then
-            local ok, err = Inspector_SafeSendChatMessage(text, "CHANNEL", tId, "advertiser")
-            if ok then
-                table.insert(sentChannels, string.format("|cff70d09e[%d. Trade]|r", tId))
-                anySuccess = true
-            end
-        end
-    end
-
-    if anySuccess then
-        InspectorLastAdTime = GetTime()
-        DEFAULT_CHAT_FRAME:AddMessage(string.format("|cfff4d35e[Inspector]|r Queued recruitment for: %s", table.concat(sentChannels, ", ")))
-        return true
-    else
-        DEFAULT_CHAT_FRAME:AddMessage("|cffff3322[Inspector]|r No channels were active to broadcast. Check Yell or Global channel settings.")
+    local destinations, missing = Inspector_GetRecruitDestinations(ad)
+    if #destinations == 0 then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Choose an available channel under Send to.")
         return false, "No active channels"
     end
+    if #chatSendQueue + #destinations > MAX_QUEUED_CHAT_LINES then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Chat queue is full; wait for pending messages to send.")
+        return false, "Chat queue is full; wait for pending messages to send"
+    end
+    local sentChannels = {}
+    for _, destination in ipairs(destinations) do
+        Inspector_SafeSendChatMessage(text, destination.chatType, destination.target, "advertiser", destination)
+        sentChannels[#sentChannels + 1] = destination.label
+    end
+    for _, destination in ipairs(missing) do
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff8800[Inspector]|r Skipped " .. destination.label .. ": " .. (destination.reason or "unavailable"))
+    end
+    InspectorLastAdTime = GetTime()
+    DEFAULT_CHAT_FRAME:AddMessage(string.format("|cfff4d35e[Inspector]|r Queued recruitment for: %s", table.concat(sentChannels, ", ")))
+    return true
 end
 
 -- ============================================================
@@ -608,20 +754,10 @@ adTimerFrame:SetScript("OnUpdate", function(self, elapsed)
         return
     end
 
-    -- Pause ticking while in combat
-    if InCombatLockdown() then
-        return
-    end
-
     local ad = InspectorDB and InspectorDB.ad
-    local interval = (ad and ad.interval) or 60
-    if interval < 30 then interval = 30 end
-
-    elapsedSinceAd = elapsedSinceAd + elapsed
     elapsedSinceAdUI = elapsedSinceAdUI + elapsed
-
-    -- The timer display and full-group check only need one-second resolution.
-    if elapsedSinceAdUI >= 1 then
+    local refresh = elapsedSinceAdUI >= 1
+    if refresh then
         elapsedSinceAdUI = elapsedSinceAdUI % 1
         if ad and ad.autoStopOnFull then
             local cur, max = Inspector_GetGroupCounts()
@@ -631,10 +767,32 @@ adTimerFrame:SetScript("OnUpdate", function(self, elapsed)
                 return
             end
         end
-        if Inspector_UpdateAdvertiserCountdown then
-            Inspector_UpdateAdvertiserCountdown()
-        end
     end
+
+    -- Invalid edits pause repeat sends immediately and discard old queued ads.
+    local valid = Inspector_ValidateRecruitMessage(Inspector_FormatAdvertiserMessage())
+    if valid and not ad.useCustomText and Inspector_BuildRolesString(ad) == "" then valid = false end
+    local destinations = Inspector_GetRecruitDestinations(ad)
+    if not valid or #destinations == 0 then
+        for i = #chatSendQueue, 1, -1 do
+            if chatSendQueue[i].origin == "advertiser" then table.remove(chatSendQueue, i) end
+        end
+        if #chatSendQueue == 0 then chatSendFrame:Hide() end
+        if refresh and Inspector_UpdateAdvertiserCountdown then Inspector_UpdateAdvertiserCountdown() end
+        return
+    end
+
+    -- Pause ticking while in combat
+    if InCombatLockdown() then
+        if refresh and Inspector_UpdateAdvertiserCountdown then Inspector_UpdateAdvertiserCountdown() end
+        return
+    end
+
+    local interval = (ad and ad.interval) or 60
+    if interval < 30 then interval = 30 end
+
+    elapsedSinceAd = elapsedSinceAd + elapsed
+    if refresh and Inspector_UpdateAdvertiserCountdown then Inspector_UpdateAdvertiserCountdown() end
 
     if elapsedSinceAd >= interval then
         elapsedSinceAd = 0
@@ -661,9 +819,8 @@ function Inspector_ApplyAdPreset(index)
     ad.reserveType    = p.reserveType
     ad.customRes      = p.customRes
     ad.expReq         = p.expReq
+    ad.requireAchievement = p.requireAchievement == true
     ad.requireDiscord = (p.requireDiscord == true)
-    ad.useCustomText  = false
-    ad.customMessage  = ""
 
     -- Sync role counts and selected specs
     ad.roleCounts = { tank = 0, heal = 0, mdps = 0, rdps = 0 }
@@ -680,6 +837,8 @@ function Inspector_ApplyAdPreset(index)
             ad.selectedSpecs[sk] = val
         end
     end
+    ad.needsMode, ad.roleSpecs = nil, nil
+    Inspector_EnsureRecruitNeeds(ad)
 
     -- Sync multi-select reserves
     ad.reserves = { boe = false, sfs = false, primo = false, bop = false }

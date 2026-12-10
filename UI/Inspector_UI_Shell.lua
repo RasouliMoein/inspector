@@ -23,13 +23,34 @@ local activeKey         = nil
 -- MODULE REGISTRATION  (called by each module file at load)
 -- ============================================================
 function Inspector_Shell_RegisterModule(def)
-    -- def: { key, label, icon, onCreate(parent), onShow(), onHide() }
+    -- def: { key, label, icon, width?, onCreate(parent), onShow(), onHide() }
     table.insert(registeredModules, def)
 end
 
 -- ============================================================
 -- ACTIVATE MODULE
 -- ============================================================
+local function ApplyModuleWidth(def)
+    local width = def.width or Inspector_UI.SHELL_W or 530
+    if InspectorFrame and width ~= SHELL_W then
+        SHELL_W = width
+        InspectorFrame:SetWidth(width)
+        InspectorFrame.navRail:SetWidth(width)
+        InspectorFrame.contentArea:SetWidth(width - PAD * 2)
+        local buttonWidth = (width - PAD * 2 - (#navButtons - 1) * 6) / #navButtons
+        for i, button in ipairs(navButtons) do
+            button:ClearAllPoints(); button:SetPoint("TOPLEFT", InspectorFrame.navRail, "TOPLEFT", PAD + (i - 1) * (buttonWidth + 6), -4)
+            button:SetWidth(buttonWidth); button.accentBar:SetWidth(buttonWidth - 2)
+        end
+    end
+    if InspectorFrame then
+        local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+        if screenWidth and screenHeight and screenWidth > 0 and screenHeight > 0 then
+            InspectorFrame:SetScale(math.min(1, (screenWidth - 24) / width, (screenHeight - 24) / SHELL_H))
+        end
+    end
+end
+
 local function ActivateModule(key)
     if activeKey == key then
         for _, def in ipairs(registeredModules) do if def.key == key and def.onShow then def.onShow() end end
@@ -67,6 +88,7 @@ local function ActivateModule(key)
         if d.key == key then def = d; break end
     end
     if not def then return end
+    ApplyModuleWidth(def)
     if InspectorFrame and InspectorFrame.pageFS then InspectorFrame.pageFS:SetText(def.label) end
 
     -- Create frame on first use

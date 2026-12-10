@@ -41,17 +41,17 @@ Inspector_RecruitSelectClass("MAGE", true)
 Inspector_RecruitSelectClass("HUNTER", true)
 local text = Inspector_FormatAdvertiserMessage()
 assert(text:find("Hunter/Mage (any spec)", 1, true))
-assert(not text:find("Fire", 1, true))
+assert(not text:find("fmage", 1, true))
 Inspector_RecruitSelectSpec("fmage", true)
 assert(not InspectorDB.ad.selectedClasses.MAGE and InspectorDB.ad.selectedClasses.HUNTER)
 text = Inspector_BuildRolesString()
-assert(text:find("Fire", 1, true) and text:find("Hunter (any spec)", 1, true))
+assert(text:find("fmage", 1, true) and text:find("Hunter (any spec)", 1, true))
 Inspector_RecruitSelectClass("MAGE", true)
 assert(not InspectorDB.ad.selectedSpecs.fmage)
 InspectorDB.ad.roleCounts.heal = 1
 Inspector_RecruitSelectClass("PALADIN", true)
 text = Inspector_BuildRolesString()
-assert(text:find("1 Heal", 1, true) and text:find("Paladin", 1, true) and not text:find("Hpal", 1, true))
+assert(not text:find("1 Heal", 1, true) and text:find("Paladin", 1, true) and not text:find("Hpal", 1, true))
 InspectorDB.ad.useCustomText, InspectorDB.ad.customMessage = true, "My own raid announcement"
 assert(Inspector_FormatAdvertiserMessage() == "My own raid announcement")
 Inspector_ApplyAdPreset(2)
@@ -74,3 +74,32 @@ assert(InspectorDB.ad.raidName == "Our custom run" and InspectorDB.ad.maxSize ==
 Inspector_SetRecruitRaid("DUNGEON", 25)
 assert(InspectorDB.ad.maxSize == 5)
 print("PASS explicit raid selection: ToC normal, ToGC heroic, custom names, and dungeon size")
+
+InspectorDB.ad = { raidName = "ICC 25", roleCounts = { heal = 2 }, selectedClasses = { MAGE = true },
+    selectedSpecs = { hpala = true, rsham = true }, reserves = {} }
+Inspector_EnsureRecruitNeeds()
+assert(InspectorDB.ad.needsMode == "classes" and not InspectorDB.ad.roleSpecs)
+assert(InspectorDB.ad.selectedSpecs.hpala and InspectorDB.ad.selectedSpecs.rsham)
+assert(Inspector_BuildRolesString():find("Hpal/Rsham", 1, true) and not Inspector_BuildRolesString():find("2 Heal", 1, true))
+assert(Inspector_BuildRolesString():find("Mage (any spec)", 1, true))
+local savedAd = InspectorDB.ad
+InspectorDB.ad = { needsMode = "roles", roleCounts = { rdps = 2 }, roleSpecs = { bm = true, fmage = true, spriest = true }, selectedSpecs = {}, selectedClasses = {} }
+Inspector_EnsureRecruitNeeds()
+assert(InspectorDB.ad.needsMode == "classes" and Inspector_BuildRolesString() == "LF fmage/sp/BM")
+assert(Inspector_RecruitSpecs.bm.short == "BM" and Inspector_RecruitSpecs.fmage.short == "fmage" and Inspector_RecruitSpecs.spriest.short == "sp")
+InspectorDB.ad = savedAd
+InspectorDB.ad.needsMode = "all"
+assert(Inspector_BuildRolesString() == "LF All")
+InspectorDB.ad.requireAchievement = true
+local achievementText = Inspector_FormatAdvertiserMessage()
+assert(achievementText:find("Achievement required", 1, true) and achievementText:find("spec+GS+achi", 1, true))
+InspectorDB.ad.requireAchievement = false
+assert(not Inspector_FormatAdvertiserMessage():find("Achievement required", 1, true))
+InspectorDB.ad.useCustomText, InspectorDB.ad.customMessage = true, "Keep my custom draft"
+Inspector_RecruitSelectClass("HUNTER", true)
+Inspector_RecruitSelectSpec("fmage", true)
+Inspector_SetRecruitRaid("ICC", 10, "HEROIC")
+Inspector_ApplyAdPreset(2)
+assert(InspectorDB.ad.useCustomText and InspectorDB.ad.customMessage == "Keep my custom draft")
+assert(InspectorDB.ad.selectedSpecs.demo and InspectorDB.ad.needsMode == "classes")
+print("PASS recruitment modes, legacy selection migration, achievement wording, and preserved custom drafts")

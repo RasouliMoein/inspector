@@ -96,7 +96,7 @@ function Inspector_Settings_Build(parent)
     eb:SetText(InspectorDB.queue.filterKeywords or "")
     Text(pages[3], "The queue keeps up to 50 applicants until /reload or exit.", -218)
     Text(pages[3], "Class, role, and GS from whispers are unverified claims.", -242)
-    Text(pages[3], "Channels and timers: Recruit > Options & templates.", -278)
+    Text(pages[3], "Channels, requirements and timers: Recruit > Options.", -278)
     root:SetScript("OnShow", function()
         for _, entry in ipairs(checkboxes) do entry.cb:SetChecked(entry.db[entry.key] == true) end
         eb:SetText(InspectorDB.queue.filterKeywords or "")

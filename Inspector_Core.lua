@@ -264,6 +264,9 @@ function Inspector_InitSavedVars()
         if spec and ad.selectedClasses[spec.class] then ad.selectedSpecs[key] = nil end
     end
     if ad.roleNote ~= nil and type(ad.roleNote) ~= "string" then ad.roleNote = nil end
+    if ad.roleSpecs ~= nil and type(ad.roleSpecs) ~= "table" then ad.roleSpecs = nil end
+    if Inspector_EnsureRecruitNeeds then Inspector_EnsureRecruitNeeds(ad) end
+    if Inspector_EnsureRecruitChannels then Inspector_EnsureRecruitChannels(ad) end
     if not Finite(InspectorDB.x) or not Finite(InspectorDB.y) then InspectorDB.x, InspectorDB.y = nil, nil end
     if not Finite(InspectorDB.minimapAngle) then InspectorDB.minimapAngle = 215 end
     InspectorDB.minimapAngle = InspectorDB.minimapAngle % 360

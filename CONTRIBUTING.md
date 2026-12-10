@@ -101,10 +101,18 @@ and character details you do not want to share.
   achievement comparison.
 - Check independent gem/enchant tooltips, delayed gem icons, visible tier cards,
   and separate normal ToC versus heroic ToGC filters and clear counts.
-- Check recruitment raid/size/difficulty choices, editable custom names, class
-  selection and spec refinement, templates, and both pages' persistent preview.
-- Check recruitment channels, long messages, recurring broadcasts, and stopping
-  when the group is full.
+- Check recruitment raid/size/difficulty choices, the custom-name field, templates,
+  both needs modes, legacy role-to-spec migration, direct class-icon spec choices,
+  per-class clearing, and class/spec recruitment.
+- Check the two-column Recruitment layout at Compact height with a custom raid and
+  open class editor. All setup/options controls must fit without scrolling. Check
+  that switching tabs restores the normal window width and small-screen scaling.
+- Check dropdown menus, fixed preview/send controls, achievement wording,
+  preserved custom drafts, and Copy text / Ctrl+C.
+- Check the channel picker with all standard destinations, joined/custom channels,
+  unavailable selections, renumbering, leaving/rejoining, and deselected queued ads.
+- Check the cleaned UTF-8 byte budget, blocked oversized
+  messages, recurring broadcast pause/resume, and stopping when the group is full.
 - Check applicant filters, listening controls, inspection, invitations, and
   group permission handling.
 - Test raid moves/swaps, full groups, combat, permission changes, roster reordering,

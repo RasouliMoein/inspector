@@ -27,7 +27,7 @@ A timeout keeps the last completed results on screen.
 
 ## Compact inspection and tier sets
 
-Compact uses a 530 x 620 window; Comfortable uses up to 530 x 740 with larger text
+Inspection uses a 530 x 620 window in Compact; Comfortable uses up to 530 x 740 with larger text
 and roomier rows. Choose UI density in Settings > Display and confirm the reload.
 Compact remains the default. Main navigation is horizontal. The Gear view
 scrolls through all 17 audited slots. Click a row to read its audit details in
@@ -102,40 +102,85 @@ PvP analysis tab in the current interface.
 
 ## Recruitment and applicants
 
-Recruit uses Compose and Options & templates pages. Compose puts raid, size,
-difficulty, requirements, role counts, and classes together. Standard raid choices
-generate explicit normal/heroic names; ToC heroic switches to ToGC. Custom names
-remain editable and control their own difficulty wording. Options contains
-templates, channels, timer, reserves, and message preferences. Preview and dispatch
-remain visible on both pages. Fresh installations start without preselected role,
-spec, or reserve requirements; saved choices remain intact.
+Recruit expands the window to 900 pixels wide while open and restores the normal
+530-pixel width when another module is selected. Its two-column setup has no scroll
+frame or collapsed More options section. The left column contains raid/templates
+and class/spec choices; the right Options column groups all requirements, loot,
+run notes, roster count, repeat timing, stop-on-full, and channel selection.
+Even the custom raid field and an open class editor fit at Compact height.
+The message preview sits below both columns; Comfortable uses extra height for
+a larger preview. Copy, byte validation and send controls remain visible.
+Templates sit beside the raid heading. Standard raid
+choices generate explicit normal/heroic names; ToC heroic switches to ToGC.
+Choosing Custom reveals a separate name field and keeps difficulty wording in
+that name. Minimum GearScore, achievement/experience details, Achievement required
+and Discord required are together in Options. Achievement required adds
+the requirement and asks applicants to whisper spec, GS and achievement proof;
+it does not automatically verify applicants' achievements.
 
-Clicking a class toggles recruitment for any spec of that class. The separate
-Specializations selector browses a class's spec buttons without changing
-recruitment selections. Any-spec and specific-spec selections for the same class are
-mutually exclusive. Selecting a hybrid class does not assign a role. Role
-counts remain separate. Presets replace class/spec choices; existing saved spec
-choices and intentionally cleared selections survive reload.
+Players needed has two modes. Any role recruits everyone. In Class or spec, click
+a class icon to open its spec choices directly below the icons; there is no separate
+class-refinement selector. Click the same icon again to collapse the choices.
+Opening a class does not change recruitment. Choose Any spec or individual specs
+to recruit; clicking a selected choice again removes it. Clear class removes only
+that class and its specs. Any-spec and specific-spec choices for a class are mutually
+exclusive. Switching to Any role retains class/spec choices for later.
+Clear resets class/spec choices and does not switch to Any role. An empty class/spec
+selection blocks generated sends until needs are chosen. Buttons and generated ads
+use BM for Beast Mastery Hunter, fmage for Fire Mage, and sp for Shadow Priest;
+tooltips retain their full names. Older role filters migrate to class/spec selections.
+An unfiltered active role maps to all eligible specs for that role. Templates replace
+raid details, requirements and needs. Fresh installs use Any role with no preselected
+class/spec or reserve requirements.
+
+Generated and Custom message modes are explicit. Setup changes and templates
+update generated text without discarding the custom draft or switching modes.
+Generated text can be selected for copying; choose Custom to edit it. Copy text
+selects the exact cleaned outgoing payload and prompts for Ctrl+C. Escape returns
+to the preview. The custom draft itself remains intact when copying. An empty
+custom message is invalid and never falls back to generated text.
 
 Applicants use a scrollable list with a selected applicant's message and actions
 below. Hover the message for its full text. Listening and keyword preferences
 are in Settings > Recruitment. Display and report options have their own pages.
 Clearing the whole queue requires confirmation. Invite is the primary action;
 Mark declined changes queue status, while Remove deletes the queue entry.
-Recruitment text fields support Tab and Shift-Tab within their page.
+Recruitment text fields support Tab and Shift-Tab through visible fields, skipping
+the custom raid name when a standard raid is selected.
 
-Recruitment messages can be queued for Yell, a configured global channel, and
-Trade where available. Chat submission is paced, and long messages are split
-into queued lines. The client does not provide a delivery confirmation to
+Send to opens a multi-select channel panel. Standard destinations are Say, Yell,
+Party, Raid, Guild, Officer, Raid warning, and Battleground. The list also includes
+every joined numbered channel, including General, Trade, defense, LookingForGroup,
+world/global and custom channels. The list refreshes on channel/group/guild/zone
+changes. Unavailable selections remain saved and can be deselected; only available
+destinations are queued. Guild, group and battleground membership gate their
+destinations; Raid warning requires raid leader/assistant permissions. Officer
+chat remains subject to guild-rank permissions and server acceptance.
+
+Legacy Yell/Trade/global selections migrate once into the picker. Clearing all
+channels remains intentional across reload. Numbered channels are stored by name,
+resolved at broadcast time and resolved again when their queued line is submitted.
+Renumbering cannot redirect a message to another channel. Leaving a channel skips
+its queued copy; deselecting it also cancels that pending copy. Different selected
+names resolving to one destination produce only one message there.
+
+The preview counter and dispatcher use the same cleaned
+payload and a 230-byte budget, including multibyte text. Oversized recruitment
+is blocked before any destination is queued, with an exact amount to shorten;
+requirements and reserves are never silently truncated. Each broadcast produces
+one message per destination. Chat submission is paced. The client does not provide a delivery confirmation to
 Inspector, so a successful queue operation does not prove channel acceptance.
 The recurring broadcast interval is 30-3600 seconds. Stopping automatic
 recruitment cancels queued recruitment messages but preserves queued reports.
 Auto recruitment does not start when its configured group size is already full.
-The configured global channel is used exactly; an unavailable channel is reported
-without silently posting to another channel or changing the saved selection.
+Invalid or oversized edits, or having no available selected channels, pause repeat sends and cancel pending recruitment
+lines while preserving queued reports. Valid edits resume the countdown. Each
+repeat checks the current message, including changes in roster-count length.
+Stop-on-full remains active while paused. Unavailable selections never fall back
+to another channel or change the saved selection.
 
-Reports and rejection whispers also use the paced chat queue, with each submitted
-line limited to 230 bytes. A queued status is not a delivery confirmation. Group
+Reports and rejection whispers also use the paced chat queue, with long text
+split into lines of at most 230 bytes. A queued status is not a delivery confirmation. Group
 reports require a party or raid; they never fall back to public Say. Manual report
 edits survive background updates for the same character. Reset report regenerates
 the text, and selecting a different character discards the previous draft.

@@ -130,6 +130,7 @@ Inspector_DefaultDB = {
         customRes      = "",
         expReq         = "",
         requireDiscord = true,
+        requireAchievement = false,
         useCustomText  = false,
         customMessage  = "",
         sendYell       = true,
